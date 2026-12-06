@@ -1122,8 +1122,12 @@ const LLM=(()=>{
   async function viaKey(prompt,tier,signal){
     const p=cfg.provider,k=cfg.key,m=model(tier);
     if(p==="gemini"){
-      const b=await http("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(m.replace(/^models\//,""))+":generateContent",
-        {method:"POST",headers:{"content-type":"application/json","x-goog-api-key":k},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.8}})},signal);
+      const url="https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(m.replace(/^models\//,""))+":generateContent";
+      const call=think=>http(url,{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":k},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:Object.assign({responseMimeType:"application/json",temperature:0.8},think?{thinkingConfig:{thinkingBudget:0}}:{})})},signal);
+      /* thinking is on by default in newer Gemini models and makes replies slow; switch it off for the quick tier */
+      let b;
+      if(tier==="quick"&&!/pro/.test(m)){try{b=await call(true);}catch(e){if(e&&(e.code==="bad_model"||e.code==="api"))b=await call(false);else throw e;}}
+      else b=await call(false);
       const c=b&&b.candidates&&b.candidates[0];
       if(!c||!c.content)throw fail("api",(b&&b.promptFeedback&&"Blocked by Gemini’s safety filter. Rephrase and try again.")||"Gemini returned no answer.");
       return parse(c.content.parts.map(x=>x.text||"").join(""));
@@ -1462,7 +1466,7 @@ RULES:
 Return ONLY JSON, no markdown fences:
 {"perfect":false,"corrected":"","mistakes":[{"wrong":"short phrase","right":"short phrase","category":"agreement|verb form|tense/aspect|ne|postposition|honorific|word order|word choice|idiom|register|english|other","rule":"one or two sentences","affects_meaning":false}],"natural":"","natural_english":"","useful":{"hindi":"one useful word or phrase from this exchange","english":"meaning and when to use it"},"fluency":3,"praise":"one short specific honest remark"}
 "fluency" is 1 (broken) to 5 (native-like).`,
-        "default",signal);
+        "quick",signal);
       const mistakes=(Array.isArray(d&&d.mistakes)?d.mistakes:[]).slice(0,8).map(m=>({wrong:str(m&&m.wrong,200),right:str(m&&m.right,200),category:str(m&&m.category,30)||"other",rule:str(m&&m.rule,400),meaning:!!(m&&m.affects_meaning)})).filter(m=>m.right||m.rule);
       if(!d||!str(d.corrected)) throw {code:"invalid_json"};
       return {perfect:!!d.perfect&&!mistakes.length,corrected:str(d.corrected),mistakes,natural:str(d.natural),naturalEn:str(d.natural_english),
