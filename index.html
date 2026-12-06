@@ -1179,11 +1179,12 @@ const LLM=(()=>{
         out.textContent="Checking the key…";
         const prev=cfg;cfg={...draft};
         try{
-          let list=[];try{list=await listModels(draft.provider,draft.key);}catch(e){if(e.code==="bad_key")throw e;}
+          out.textContent="Step 1 of 2: asking "+pr.short+" for your model list…";let list=[];try{list=await listModels(draft.provider,draft.key);}catch(e){if(e.code==="bad_key")throw e;list=[];draft._listErr=e.detail||e.code;}
           if(list.length){dl.replaceChildren(...list.map(n=>h("option",{value:n})));
             if(!draft.fast){draft.fast=list.includes(DEF[draft.provider][0])?DEF[draft.provider][0]:pick(list,pr.fast,list[0]);fast.value=draft.fast;}
             if(!draft.smart){draft.smart=list.includes(DEF[draft.provider][1])?DEF[draft.provider][1]:pick(list,pr.smart,draft.fast);smart.value=draft.smart;}}
           cfg={...draft};
+          out.textContent="Step 2 of 2: sending a test message to "+model("quick")+"…";
           const r=await viaKey('Reply with ONLY this JSON: {"ok":"हाँ"}',"quick");
           if(!r||!r.ok)throw fail("api","Unexpected reply from the model.");
           out.textContent="✓ Key works with "+model("quick")+(list.length?" ("+list.length+" models available).":".");
