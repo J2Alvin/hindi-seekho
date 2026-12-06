@@ -237,6 +237,11 @@ body.chatting .fab{display:none}
 .modal-card{max-width:520px;width:100%;max-height:90vh;overflow:auto;margin:0;box-shadow:var(--sh2)}
 .byok .fl{display:flex;flex-direction:column;gap:6px;margin:10px 0;font-weight:600}
 .byok select,.byok input{width:100%;min-width:0}
+.kchk ol{list-style:none;padding:0;margin:10px 0 4px}.kchk li{display:flex;gap:8px;align-items:baseline;padding:3px 0;color:var(--muted)}
+.kchk .kst{flex:none;width:1.3em;text-align:center;font-weight:800}.kchk li.run{color:var(--text)}.kchk li.run .kst{animation:pulse 1s ease-in-out infinite}
+.kchk li.ok{color:var(--text)}.kchk li.ok .kst,.kchk .okline{color:var(--ok)}.kchk li.bad,.kchk li.bad .kst{color:var(--no)}
+.kchk .ms{margin-left:auto;flex:none;white-space:nowrap;font-size:.85rem;font-variant-numeric:tabular-nums}.kchk .okline{font-weight:700}
+.kerr{border-left:4px solid var(--no);padding:8px 12px;margin:8px 0}.kerr p{margin:.25em 0}
 .byok details{margin:8px 0}.byok summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 
 /* ===== Hindi Seekho Lite ===== */
@@ -744,12 +749,14 @@ const LLM=(()=>{
   const {h}=U;
   const KEY="hindiSeekhoLite.byok";           /* kept apart from progress: never synced, never in backups */
   const P={
-    gemini:{name:"Google Gemini",short:"Gemini",keyUrl:"https://aistudio.google.com/apikey",hint:"Starts with “AIza”. Free tier available.",fast:/flash-lite|flash/,smart:/flash(?!-lite)|pro/},
-    anthropic:{name:"Anthropic Claude (API key)",short:"Claude",keyUrl:"https://console.anthropic.com/settings/keys",hint:"Starts with “sk-ant-”. Billed by Anthropic, separate from a Claude.ai plan.",fast:/haiku/,smart:/sonnet|opus/},
-    openai:{name:"OpenAI",short:"OpenAI",keyUrl:"https://platform.openai.com/api-keys",hint:"Starts with “sk-”.",fast:/mini|luna|nano/,smart:/terra|sol|^gpt-[0-9.]+$/},
-    openrouter:{name:"OpenRouter (many models)",short:"OpenRouter",keyUrl:"https://openrouter.ai/keys",hint:"Starts with “sk-or-”. One key for Gemini, Claude, GPT, Llama and more.",fast:/flash|haiku|mini/,smart:/sonnet|pro|gpt/}
+    gemini:{name:"Google Gemini",short:"Gemini",keyUrl:"https://aistudio.google.com/apikey",hint:"Starts with “AIza”. Free tier available.",fmt:/^AIza/,speed:"Speed: medium. Free-tier keys can be slow at busy times. Hindi: very good. Cost: free tier, or pay per use.",fast:/flash-lite|flash/,smart:/flash(?!-lite)|pro/},
+    anthropic:{name:"Anthropic Claude (API key)",short:"Claude",keyUrl:"https://console.anthropic.com/settings/keys",hint:"Starts with “sk-ant-”. Billed by Anthropic, separate from a Claude.ai plan.",fmt:/^sk-ant-/,speed:"Speed: fast. Hindi: very good. Cost: pay per use.",fast:/haiku/,smart:/sonnet|opus/},
+    openai:{name:"OpenAI",short:"OpenAI",keyUrl:"https://platform.openai.com/api-keys",hint:"Starts with “sk-”.",fmt:/^sk-(?!ant-|or-)/,speed:"Speed: fast. Hindi: good. Cost: pay per use.",fast:/mini|luna|nano/,smart:/terra|sol|^gpt-[0-9.]+$/},
+    openrouter:{name:"OpenRouter (many models)",short:"OpenRouter",keyUrl:"https://openrouter.ai/keys",hint:"Starts with “sk-or-”. One key for Gemini, Claude, GPT, Llama and more.",fmt:/^sk-or-/,speed:"Speed and Hindi quality depend on the model you pick. Some models are free.",fast:/flash|haiku|mini/,smart:/sonnet|pro|gpt/},
+    groq:{name:"Groq (very fast, free tier)",short:"Groq",keyUrl:"https://console.groq.com/keys",hint:"Starts with “gsk_”. Free tier available.",fmt:/^gsk_/,speed:"Speed: very fast (often under a second). Hindi: fair; open models make more grammar slips. Cost: free tier, or pay per use.",fast:/llama-3\.3-70b|llama-4|gpt-oss/,smart:/gpt-oss-120b|llama-4-maverick|70b/}
   };
-  const DEF={gemini:["gemini-flash-lite-latest","gemini-flash-latest"],anthropic:["claude-haiku-5-5","claude-sonnet-5-5"],openai:["gpt-mini-latest","gpt-mini-latest"],openrouter:["google/gemini-flash-latest","anthropic/claude-sonnet-5.5"]};
+  const DEF={gemini:["gemini-flash-lite-latest","gemini-flash-latest"],anthropic:["claude-haiku-5-5","claude-sonnet-5-5"],openai:["gpt-mini-latest","gpt-mini-latest"],openrouter:["google/gemini-flash-latest","anthropic/claude-sonnet-5.5"],groq:["llama-3.3-70b-versatile","openai/gpt-oss-120b"]};
+  const TIMEOUT={check:15000,reply:30000,chat:45000};   /* ms: key check step 1, step 2, normal AI calls */
   let sample=null,checked=false;
   const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{};}catch(e){return {};}};
   let cfg=load();
@@ -760,7 +767,7 @@ const LLM=(()=>{
     if(sample&&(!BYOK||!cfg.provider||cfg.provider==="claude"))return "claude";
     return "none";
   };
-  const fail=(code,msg)=>{const e=new Error(msg||code);e.code=code;e.detail=msg;return e;};
+  const fail=(code,msg,status)=>{const e=new Error(msg||code);e.code=code;e.detail=msg;if(status)e.status=status;return e;};
   const parse=t=>{
     t=String(t||"").trim().replace(/^```(?:json)?\s*/i,"").replace(/```\s*$/,"");
     try{return JSON.parse(t);}catch(e){}
@@ -768,49 +775,81 @@ const LLM=(()=>{
     if(a>=0&&b>a){try{return JSON.parse(t.slice(a,b+1));}catch(e){}}
     throw fail("invalid_json");
   };
-  async function http(url,opt,signal){
-    let r;
-    try{r=await fetch(url,{...opt,signal});}
-    catch(e){if(e&&e.name==="AbortError")throw e;throw fail("network","Couldn’t reach "+P[cfg.provider].short+". Check your connection. (If this page is open inside claude.ai, outside AI services are blocked there; use the hosted copy.)");}
-    let body=null;try{body=await r.json();}catch(e){}
+  /* fetch with a timeout. Errors carry a code (see ERRS) and the HTTP status. */
+  async function http(url,opt,signal,timeout=TIMEOUT.chat,who){
+    const name=who||P[cfg.provider].short;
+    const ctrl=new AbortController();let timedOut=false;
+    const onAbort=()=>ctrl.abort();
+    if(signal){if(signal.aborted)ctrl.abort();else signal.addEventListener("abort",onAbort,{once:true});}
+    const timer=setTimeout(()=>{timedOut=true;ctrl.abort();},timeout);
+    let r,body=null;
+    try{
+      try{r=await fetch(url,{...opt,signal:ctrl.signal});}
+      catch(e){
+        if(timedOut)throw fail("timeout",name+" didn’t answer within "+Math.round(timeout/1000)+" seconds.");
+        if(e&&e.name==="AbortError")throw e;
+        throw fail("network","Couldn’t reach "+name+". Check your internet connection. (If this page is open inside claude.ai, outside AI services are blocked there; use the hosted copy.)");}
+      try{body=await r.json();}catch(e){if(timedOut)throw fail("timeout",name+" didn’t finish answering within "+Math.round(timeout/1000)+" seconds.");}
+    }finally{clearTimeout(timer);if(signal)signal.removeEventListener("abort",onAbort);}
     if(!r.ok){
-      const m=(body&&(body.error&&(body.error.message||body.error.type)||body.message))||("HTTP "+r.status);
-      if(r.status===401||r.status===403)throw fail("bad_key",String(m));
-      if(r.status===429)throw fail("rate_limited",String(m));
-      if(r.status===404||/model/i.test(m)&&r.status===400)throw fail("bad_model",String(m));
-      throw fail("api",String(m));
+      const st=r.status,m=String((body&&(body.error&&(body.error.message||body.error.type)||body.message))||("HTTP "+st));
+      if(st===401||st===403||/api[ _]key (not valid|invalid)|API_KEY_INVALID|invalid api key|incorrect api key/i.test(m))throw fail("bad_key",m,st);
+      if(st===402||/insufficient|credit balance|billing/i.test(m))throw fail("no_credit",m,st);
+      if(st===429||/quota|RESOURCE_EXHAUSTED/i.test(m))throw fail("rate_limited",m,st);
+      if(st===404||/model/i.test(m)&&st===400)throw fail("bad_model",m,st);
+      if(st>=500)throw fail("server",m,st);
+      throw fail("api",m,st);
     }
     return body;
   }
   const model=tier=>{const d=DEF[cfg.provider]||["",""];return tier==="quick"?(cfg.fast||d[0]):(cfg.smart||d[1]);};
-  async function viaKey(prompt,tier,signal){
+  /* Gemini "thinks" before answering by default, which adds seconds to every reply.
+     Ask for as little thinking as the model allows. Newer models take thinkingLevel, 2.5 models
+     take thinkingBudget, older ones take neither: try in that order and remember what worked. */
+  const thinkOk={};
+  function geminiThinking(m,tier){
+    const pro=/pro/.test(m),quick=tier==="quick",v=[];
+    if(!/(^|-)(1\.5|2\.0|2\.5)/.test(m))v.push({thinkingLevel:pro||!quick?"low":"minimal"});
+    if(!/(^|-)(1\.5|2\.0)/.test(m))v.push({thinkingBudget:pro?128:quick?0:512});
+    v.push(null);return v;
+  }
+  async function viaKey(prompt,tier,signal,timeout){
     const p=cfg.provider,k=cfg.key,m=model(tier);
     if(p==="gemini"){
-      const b=await http("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(m.replace(/^models\//,""))+":generateContent",
-        {method:"POST",headers:{"content-type":"application/json","x-goog-api-key":k},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.8}})},signal);
+      const id=m.replace(/^models\//,""),opts=geminiThinking(id,tier);let b;
+      for(let i=thinkOk[id+tier]||0;i<opts.length;i++){
+        const gc={responseMimeType:"application/json",temperature:0.8};if(opts[i])gc.thinkingConfig=opts[i];
+        try{b=await http("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(id)+":generateContent",
+          {method:"POST",headers:{"content-type":"application/json","x-goog-api-key":k},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:gc})},signal,timeout);
+          thinkOk[id+tier]=i;break;}
+        catch(e){if(i<opts.length-1&&e.status===400&&/think/i.test(e.detail||""))continue;throw e;}
+      }
       const c=b&&b.candidates&&b.candidates[0];
       if(!c||!c.content)throw fail("api",(b&&b.promptFeedback&&"Blocked by Gemini’s safety filter. Rephrase and try again.")||"Gemini returned no answer.");
       return parse(c.content.parts.map(x=>x.text||"").join(""));
     }
     if(p==="anthropic"){
       const b=await http("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":k,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
-        body:JSON.stringify({model:m,max_tokens:2500,messages:[{role:"user",content:prompt}]})},signal);
+        body:JSON.stringify({model:m,max_tokens:2500,messages:[{role:"user",content:prompt}]})},signal,timeout);
       return parse((b.content||[]).filter(x=>x.type==="text").map(x=>x.text).join(""));
     }
-    const base=p==="openrouter"?"https://openrouter.ai/api/v1":"https://api.openai.com/v1";
+    const base=p==="openrouter"?"https://openrouter.ai/api/v1":p==="groq"?"https://api.groq.com/openai/v1":"https://api.openai.com/v1";
     const hd={"content-type":"application/json","authorization":"Bearer "+k};
     if(p==="openrouter"){hd["X-Title"]="Hindi Seekho";}
-    const b=await http(base+"/chat/completions",{method:"POST",headers:hd,body:JSON.stringify({model:m,messages:[{role:"user",content:prompt}],response_format:{type:"json_object"}})},signal);
+    const b=await http(base+"/chat/completions",{method:"POST",headers:hd,body:JSON.stringify({model:m,messages:[{role:"user",content:prompt}],response_format:{type:"json_object"}})},signal,timeout);
     const c=b&&b.choices&&b.choices[0];
     return parse(c&&c.message&&c.message.content);
   }
-  async function listModels(p,k){
-    if(p==="gemini"){const b=await http("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",{headers:{"x-goog-api-key":k}});
+  async function listModels(p,k,timeout=TIMEOUT.check){
+    const who=P[p].short,get=(u,hd)=>http(u,{headers:hd},null,timeout,who);
+    if(p==="gemini"){const b=await get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",{"x-goog-api-key":k});
       return (b.models||[]).filter(x=>(x.supportedGenerationMethods||[]).includes("generateContent")).map(x=>x.name.replace(/^models\//,"")).filter(n=>/^gemini/.test(n)&&!/tts|image|audio|live|embed|vision|robotics|computer|translate|transcribe|omni/.test(n));}
-    if(p==="anthropic"){const b=await http("https://api.anthropic.com/v1/models?limit=100",{headers:{"x-api-key":k,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"}});return (b.data||[]).map(x=>x.id);}
-    if(p==="openai"){const b=await http("https://api.openai.com/v1/models",{headers:{authorization:"Bearer "+k}});
+    if(p==="anthropic"){const b=await get("https://api.anthropic.com/v1/models?limit=100",{"x-api-key":k,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"});return (b.data||[]).map(x=>x.id);}
+    if(p==="openai"){const b=await get("https://api.openai.com/v1/models",{authorization:"Bearer "+k});
       return (b.data||[]).map(x=>x.id).filter(n=>/^(gpt|o\d|chatgpt)/.test(n)&&!/audio|realtime|tts|transcribe|image|search|embed|instruct|codex|cyber|-\d{4}-\d\d-\d\d/.test(n)).sort();}
-    if(p==="openrouter"){const b=await http("https://openrouter.ai/api/v1/models",{headers:{authorization:"Bearer "+k}});return (b.data||[]).map(x=>x.id);}
+    if(p==="openrouter"){const b=await get("https://openrouter.ai/api/v1/models",{authorization:"Bearer "+k});return (b.data||[]).map(x=>x.id);}
+    if(p==="groq"){const b=await get("https://api.groq.com/openai/v1/models",{authorization:"Bearer "+k});
+      return (b.data||[]).filter(x=>x.active!==false).map(x=>x.id).filter(n=>!/whisper|tts|guard|embed|prompt-guard|distil|playai|orpheus|compound/.test(n)).sort();}
     return [];
   }
   const pick=(list,re,fallback)=>list.find(n=>re.test(n))||fallback;
@@ -829,26 +868,47 @@ const LLM=(()=>{
       const dl=h("datalist",{id:"byok-models"});
       const fast=h("input",{type:"text",list:"byok-models","aria-label":"Fast model",placeholder:DEF[draft.provider][0],value:draft.fast,oninput:e=>draft.fast=e.target.value.trim()});
       const smart=h("input",{type:"text",list:"byok-models","aria-label":"Smart model",placeholder:DEF[draft.provider][1],value:draft.smart,oninput:e=>draft.smart=e.target.value.trim()});
-      const out=h("p",{class:"muted","aria-live":"polite"});
+      const out=h("div",{class:"kchk","aria-live":"polite"});
+      let running=false;
+      /* Two-step check. Step 1: the provider accepts the key (lists models). Step 2: a model actually answers.
+         Each step has its own timeout; a failure shows an error code, the reason and what to do. */
       const test=async(andSave)=>{
-        if(!draft.key){out.textContent="Paste a key first.";key.focus();return;}
-        out.textContent="Checking the key…";
-        const prev=cfg;cfg={...draft};
+        if(running)return;
+        out.replaceChildren();
+        if(!draft.key){out.append(errBox(fail("no_key"),0));key.focus();return;}
+        const other=Object.keys(P).find(k=>k!==draft.provider&&P[k].fmt&&P[k].fmt.test(draft.key)&&!(P[draft.provider].fmt||/./).test(draft.key));
+        if(P[draft.provider].fmt&&!P[draft.provider].fmt.test(draft.key)){
+          const e=fail("key_format",other?"This looks like "+(/^[AEIOU]/.test(P[other].short)?"an ":"a ")+P[other].short+" key, but the provider is set to "+pr.short+".":(/^[AEIOU]/.test(pr.short)?"An ":"A ")+pr.short+" key "+pr.hint.replace(/\..*$/,"").replace(/^Starts/,"starts")+". Check you copied the whole key.");
+          out.append(errBox(e,0,other?h("button",{class:"small",onclick:()=>{draft.provider=other;draft.fast="";draft.smart="";draw();}},"Switch to "+P[other].short):null));return;}
+        running=true;
+        const steps=[["1","Checking the key with "+pr.short],["2","Asking the model for a test reply"]].map(([n,t])=>{
+          const st=h("span",{class:"kst","aria-hidden":"true"},"○"),ms=h("span",{class:"ms"});const li=h("li",{},st,h("span",{},h("b",{},"Step "+n+": "),t),ms);return {li,st,ms};});
+        out.append(h("ol",{},steps.map(x=>x.li)));
+        const go=(i,s,txt)=>{steps[i].st.textContent=s;steps[i].li.className=s==="✓"?"ok":s==="✗"?"bad":s==="…"?"run":"";if(txt!=null)steps[i].ms.textContent=txt;};
+        const sec=t=>(t/1000).toFixed(1)+" s";
+        const prev=cfg;let at=0,t0;
         try{
-          let list=[];try{list=await listModels(draft.provider,draft.key);}catch(e){if(e.code==="bad_key")throw e;}
+          go(0,"…","");t0=performance.now();
+          let list=[],note="";
+          try{list=await listModels(draft.provider,draft.key,TIMEOUT.check);}
+          catch(e){if(["bad_key","timeout","network","rate_limited","no_credit"].includes(e.code))throw e;note=" (couldn’t list models; continuing)";}
+          go(0,"✓",sec(performance.now()-t0)+note);
           if(list.length){dl.replaceChildren(...list.map(n=>h("option",{value:n})));
             if(!draft.fast){draft.fast=pick(list,pr.fast,list.includes(DEF[draft.provider][0])?DEF[draft.provider][0]:list[0]);fast.value=draft.fast;}
             if(!draft.smart){draft.smart=pick(list,pr.smart,draft.fast);smart.value=draft.smart;}}
-          cfg={...draft};
-          const r=await viaKey('Reply with ONLY this JSON: {"ok":"हाँ"}',"quick");
-          if(!r||!r.ok)throw fail("api","Unexpected reply from the model.");
-          out.textContent="✓ Key works with "+model("quick")+(list.length?" ("+list.length+" models available).":".");
+          at=1;cfg={...draft};go(1,"…","");t0=performance.now();
+          const r=await viaKey('Reply with ONLY this JSON: {"ok":"हाँ"}',"quick",null,TIMEOUT.reply);
+          if(!r||!r.ok)throw fail("bad_reply","The model answered, but not in the expected format.");
+          const took=performance.now()-t0;go(1,"✓",sec(took));
+          out.append(h("p",{class:"okline"},"✓ Key works with "+model("quick")+(list.length?" ("+list.length+" models available)":"")+". Test reply took "+sec(took)+(took>8000?", which is slow: see the speed note above.":".")));
           if(andSave){cfg={...draft};save();U.toast("AI connected: "+pr.short);onDone&&onDone();}else cfg=prev;
-        }catch(e){cfg=prev;out.textContent="✗ "+errorText(e);}
+        }catch(e){cfg=prev;go(at,"✗",t0?sec(performance.now()-t0):"");out.append(errBox(e,at+1));}
+        finally{running=false;}
       };
       root.replaceChildren(
         h("label",{class:"fl"},"Provider",sel),
         h("p",{class:"muted"},pr.hint," ",h("a",{href:pr.keyUrl,target:"_blank",rel:"noopener"},"Get a key →")),
+        pr.speed?h("p",{class:"muted"},"⚡ "+pr.speed):null,
         h("label",{class:"fl"},"API key",h("div",{class:"row",style:"flex-wrap:nowrap"},key,show)),
         h("details",{},h("summary",{},"Models (optional)"),
           h("p",{class:"muted"},"Fast model: replies, coaching and the tutor. Smart model: the “Smarter partner” option and generated questions. Leave blank to choose automatically."),
@@ -873,8 +933,32 @@ const LLM=(()=>{
     setTimeout(()=>{const i=dlg&&dlg.querySelector("input[type=password]");i&&i.focus();},60);
   }
   const ERR={bad_key:"The API key was rejected. Check it in Settings → AI model.",bad_model:"That model isn’t available for your key. Pick another in Settings → AI model.",no_key:"No AI model is connected yet. Add your key in Settings → AI model.",network:"",api:""};
+  /* Error codes shown by the key check: [code, what happened, what to do] */
+  const ERRS={
+    no_key:["E01","No key entered.","Paste your API key into the box."],
+    key_format:["E02","The key doesn’t look right for this provider.","Check the provider and that you copied the whole key, with no spaces."],
+    network:["E03","Couldn’t connect to the provider.","Check your internet connection, turn off any VPN or ad blocker that might block it, then try again."],
+    timeout:["E04","The provider took too long to answer.","Try again in a minute. If it keeps happening, try a faster model or provider."],
+    bad_key:["E05","The provider rejected the key.","Copy the key again from the provider’s site, or create a new one. Check the key is enabled for this API."],
+    rate_limited:["E06","Rate limit or quota reached.","Wait a minute and try again, or check your plan and quota on the provider’s site."],
+    no_credit:["E07","The account has no credit or billing set up.","Add billing or credit on the provider’s site, or use a free-tier provider."],
+    bad_model:["E08","That model isn’t available for this key.","Clear the model boxes under “Models (optional)” to pick one automatically, or choose another."],
+    server:["E09","The provider had a problem on its side.","Try again in a few minutes."],
+    bad_reply:["E10","The model answered, but not in the format the app needs.","Pick a different model under “Models (optional)”."],
+    api:["E11","The provider returned an error.","Read the provider’s message below. Try again or pick another model."]
+  };
+  function errBox(e,step,extra){
+    const [n,what,fix]=ERRS[e.code]||ERRS.api;
+    return h("div",{class:"note kerr",role:"alert"},
+      h("p",{},h("b",{},"✗ Error "+n+(e.status?" (HTTP "+e.status+")":"")+(step?" at step "+step:"")+": "),what),
+      e.detail&&!/^[a-z_]+$/.test(e.detail)?h("p",{class:"muted"},e.detail):null,
+      h("p",{},h("b",{},"What to do: "),fix),extra||null);
+  }
   function errorText(e){
     if(!e)return "Something went wrong. Retry.";
+    if(e.code==="timeout")return (e.detail||"The AI took too long to answer.")+" Your message is safe; retry, or pick a faster model in Settings → AI model.";
+    if(e.code==="server")return P[cfg.provider]?P[cfg.provider].short+" had a problem on its side. Your message is safe; retry in a moment.":"The AI service had a problem. Retry.";
+    if(e.code==="no_credit")return "Your "+(P[cfg.provider]?P[cfg.provider].short:"AI")+" account has no credit. Add billing on the provider’s site.";
     if(e.code==="network"||e.code==="api")return (e.detail||"The AI service returned an error.")+" Your message is safe; retry.";
     if(e.code==="rate_limited"&&mode()==="key")return "Rate limit or quota reached on your "+P[cfg.provider].short+" key. Wait a minute or check your plan. Your message is safe.";
     return ERR[e.code]||null;

@@ -39,7 +39,33 @@ The chapters get harder as you go, from beginner (A1) to advanced (C2). Each sce
 Conversations are powered by an AI model:
 
 - **On claude.ai** the app uses Claude with no key needed.
-- **Anywhere else** (such as the GitHub Pages site), open **Settings → AI model** and enter your own API key for Anthropic (Claude), OpenAI or Google Gemini. The key is stored only in your browser.
+- **Anywhere else** (such as the GitHub Pages site), open **Settings → AI model** and enter your own API key. The key is stored only in your browser.
+
+| Provider | Speed | Hindi quality | Cost |
+|---|---|---|---|
+| Google Gemini | Medium (free-tier keys can be slow at busy times) | Very good | Free tier, or pay per use |
+| Groq | Very fast | Fair (open models make more grammar slips) | Free tier, or pay per use |
+| Anthropic Claude | Fast | Very good | Pay per use |
+| OpenAI | Fast | Good | Pay per use |
+| OpenRouter | Depends on the model | Depends on the model | Some models are free |
+
+For faster replies, leave **Smarter partner** (Settings → Voice and text) switched off.
+
+**Key check.** "Test only" and "Save and connect" check a key in two steps, each with a time limit: (1) the provider accepts the key, (2) a model sends a test reply. If a step fails, you see an error code, the reason and what to do:
+
+| Code | Meaning |
+|---|---|
+| E01 | No key entered |
+| E02 | Key format doesn't match the provider |
+| E03 | Couldn't connect to the provider |
+| E04 | Timed out (15 s for step 1, 30 s for step 2) |
+| E05 | Key rejected |
+| E06 | Rate limit or quota reached |
+| E07 | No credit or billing on the account |
+| E08 | Model not available for this key |
+| E09 | Provider-side error |
+| E10 | Reply not in the format the app needs |
+| E11 | Other provider error |
 
 ## Your data
 
