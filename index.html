@@ -749,7 +749,7 @@ const LLM=(()=>{
   const {h}=U;
   const KEY="hindiSeekhoLite.byok";           /* kept apart from progress: never synced, never in backups */
   const P={
-    gemini:{name:"Google Gemini",short:"Gemini",keyUrl:"https://aistudio.google.com/apikey",hint:"Starts with “AIza”. Free tier available.",fmt:/^AIza/,speed:"Speed: medium. Free-tier keys can be slow at busy times. Hindi: very good. Cost: free tier, or pay per use.",fast:/flash-lite|flash/,smart:/flash(?!-lite)|pro/},
+    gemini:{name:"Google Gemini",short:"Gemini",keyUrl:"https://aistudio.google.com/apikey",hint:"Free tier available.",speed:"Speed: medium. Free-tier keys can be slow at busy times. Hindi: very good. Cost: free tier, or pay per use.",fast:/flash-lite|flash/,smart:/flash(?!-lite)|pro/},
     anthropic:{name:"Anthropic Claude (API key)",short:"Claude",keyUrl:"https://console.anthropic.com/settings/keys",hint:"Starts with “sk-ant-”. Billed by Anthropic, separate from a Claude.ai plan.",fmt:/^sk-ant-/,speed:"Speed: fast. Hindi: very good. Cost: pay per use.",fast:/haiku/,smart:/sonnet|opus/},
     openai:{name:"OpenAI",short:"OpenAI",keyUrl:"https://platform.openai.com/api-keys",hint:"Starts with “sk-”.",fmt:/^sk-(?!ant-|or-)/,speed:"Speed: fast. Hindi: good. Cost: pay per use.",fast:/mini|luna|nano/,smart:/terra|sol|^gpt-[0-9.]+$/},
     openrouter:{name:"OpenRouter (many models)",short:"OpenRouter",keyUrl:"https://openrouter.ai/keys",hint:"Starts with “sk-or-”. One key for Gemini, Claude, GPT, Llama and more.",fmt:/^sk-or-/,speed:"Speed and Hindi quality depend on the model you pick. Some models are free.",fast:/flash|haiku|mini/,smart:/sonnet|pro|gpt/},
@@ -876,10 +876,12 @@ const LLM=(()=>{
         if(running)return;
         out.replaceChildren();
         if(!draft.key){out.append(errBox(fail("no_key"),0));key.focus();return;}
-        const other=Object.keys(P).find(k=>k!==draft.provider&&P[k].fmt&&P[k].fmt.test(draft.key)&&!(P[draft.provider].fmt||/./).test(draft.key));
-        if(P[draft.provider].fmt&&!P[draft.provider].fmt.test(draft.key)){
-          const e=fail("key_format",other?"This looks like "+(/^[AEIOU]/.test(P[other].short)?"an ":"a ")+P[other].short+" key, but the provider is set to "+pr.short+".":(/^[AEIOU]/.test(pr.short)?"An ":"A ")+pr.short+" key "+pr.hint.replace(/\..*$/,"").replace(/^Starts/,"starts")+". Check you copied the whole key.");
-          out.append(errBox(e,0,other?h("button",{class:"small",onclick:()=>{draft.provider=other;draft.fast="";draft.smart="";draw();}},"Switch to "+P[other].short):null));return;}
+        /* Key format: never block a key just because its start looks unfamiliar (formats change).
+           Only stop when the key clearly belongs to a different provider. */
+        const mine=P[draft.provider].fmt,other=mine&&mine.test(draft.key)?null:Object.keys(P).find(k=>k!==draft.provider&&P[k].fmt&&P[k].fmt.test(draft.key));
+        if(other){
+          out.append(errBox(fail("key_format","This looks like "+(/^[AEIOU]/.test(P[other].short)?"an ":"a ")+P[other].short+" key, but the provider is set to "+pr.short+"."),0,
+            h("button",{class:"small",onclick:()=>{draft.provider=other;draft.fast="";draft.smart="";draw();}},"Switch to "+P[other].short)));return;}
         running=true;
         const steps=[["1","Checking the key with "+pr.short],["2","Asking the model for a test reply"]].map(([n,t])=>{
           const st=h("span",{class:"kst","aria-hidden":"true"},"○"),ms=h("span",{class:"ms"});const li=h("li",{},st,h("span",{},h("b",{},"Step "+n+": "),t),ms);return {li,st,ms};});
@@ -936,7 +938,7 @@ const LLM=(()=>{
   /* Error codes shown by the key check: [code, what happened, what to do] */
   const ERRS={
     no_key:["E01","No key entered.","Paste your API key into the box."],
-    key_format:["E02","The key doesn’t look right for this provider.","Check the provider and that you copied the whole key, with no spaces."],
+    key_format:["E02","The key looks like it’s for a different provider.","Switch to that provider, or paste the key for the provider you chose."],
     network:["E03","Couldn’t connect to the provider.","Check your internet connection, turn off any VPN or ad blocker that might block it, then try again."],
     timeout:["E04","The provider took too long to answer.","Try again in a minute. If it keeps happening, try a faster model or provider."],
     bad_key:["E05","The provider rejected the key.","Copy the key again from the provider’s site, or create a new one. Check the key is enabled for this API."],

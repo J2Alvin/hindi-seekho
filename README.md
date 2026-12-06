@@ -56,7 +56,7 @@ For faster replies, leave **Smarter partner** (Settings → Voice and text) swit
 | Code | Meaning |
 |---|---|
 | E01 | No key entered |
-| E02 | Key format doesn't match the provider |
+| E02 | Key belongs to a different provider (for example an OpenRouter key under Gemini) |
 | E03 | Couldn't connect to the provider |
 | E04 | Timed out (15 s for step 1, 30 s for step 2) |
 | E05 | Key rejected |
