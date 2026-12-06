@@ -6,7 +6,7 @@ Learn spoken Hindi by talking your way through a story. Hindi Seekho is a single
 
 ## The story: *Bulbul ka Raaz*
 
-You've just moved to Delhi for a job at Jugaad Labs. A small green parrot called **Mitthu** decides to follow you around. Across 8 chapters you talk with auto drivers, landladies, colleagues, shopkeepers, wedding aunties and more, and you slowly uncover a mystery: who is **Bulbul**, and why do notes keep appearing under your door?
+You've just moved to Delhi for a job at Jugaad Labs. A golden Indian street dog called **Royal** decides to adopt you and follows you everywhere. Across 8 chapters you talk with auto drivers, landladies, colleagues, shopkeepers, wedding aunties and more, and you slowly uncover a mystery: who is **Bulbul**, and why do notes keep appearing under your door?
 
 | # | Chapter |
 |---|---|
@@ -25,10 +25,11 @@ The chapters get harder as you go, from beginner (A1) to advanced (C2). Each sce
 
 - **Story mode:** chapters of conversation scenes with missions, objectives and an AI character who stays in role.
 - **Talk mode:** stand-alone conversation challenges such as debates, a pressure interview, bargaining, a landlord standoff and a nosy relative.
-- **Mitthu's check:** a two-minute placement test that picks your starting chapter. You can also start from the beginning or jump to any chapter.
+- **Royal's check:** a two-minute placement test that picks your starting chapter. You can also start from the beginning or jump to any chapter.
 - **Speak or type:** use your microphone, and hear replies read aloud with adjustable speech speed.
 - **Script toggles:** switch between Devanagari (अ), romanization (abc) and English translations (EN).
 - **Gendered forms:** characters address you as he/him or she/her, and the Hindi grammar matches.
+- **High fives:** Royal high-fives you (with a bark and confetti) when you complete a scene.
 - **Trophies** for streaks, combos, chat milestones and solving the mystery.
 - **Free roam** setting to unlock every chapter and scene.
 - **Light and dark** themes.
