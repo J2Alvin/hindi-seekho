@@ -8,16 +8,16 @@ Learn spoken Hindi by talking your way through a story. Hindi Seekho is a single
 
 You've just moved to Delhi for a job at Jugaad Labs. A small green parrot called **Mitthu** decides to follow you around. Across 8 chapters you talk with auto drivers, landladies, colleagues, shopkeepers, wedding aunties and more, and you slowly uncover a mystery: who is **Bulbul**, and why do notes keep appearing under your door?
 
-| # | Chapter | |
-|---|---|---|
-| 1 | नया शहर · New City | 🏙️ |
-| 2 | पहला दिन · First Day | |
-| 3 | दोस्त और बाज़ार · Friends & Markets | |
-| 4 | दिल की बात · Matters of the Heart | |
-| 5 | मुसीबत · Trouble | |
-| 6 | शादी में स्वागत · The Big Fat Wedding | |
-| 7 | दफ़्तर की राजनीति · Office Politics | |
-| 8 | बुलबुल का राज़ · Bulbul's Secret | 📻 |
+| # | Chapter |
+|---|---|
+| 1 | नया शहर · New City |
+| 2 | पहला दिन · First Day |
+| 3 | दोस्त और बाज़ार · Friends & Markets |
+| 4 | दिल की बात · Matters of the Heart |
+| 5 | मुसीबत · Trouble |
+| 6 | शादी में स्वागत · The Big Fat Wedding |
+| 7 | दफ़्तर की राजनीति · Office Politics |
+| 8 | बुलबुल का राज़ · Bulbul's Secret |
 
 The chapters get harder as you go, from beginner (A1) to advanced (C2). Each scene gives you a character to talk to, a mission and a set of objectives to complete.
 
