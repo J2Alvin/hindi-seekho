@@ -749,13 +749,18 @@ const LLM=(()=>{
   const {h}=U;
   const KEY="hindiSeekhoLite.byok";           /* kept apart from progress: never synced, never in backups */
   const P={
-    gemini:{name:"Google Gemini",short:"Gemini",keyUrl:"https://aistudio.google.com/apikey",hint:"Free tier available.",speed:"Speed: medium. Free-tier keys can be slow at busy times. Hindi: very good. Cost: free tier, or pay per use.",fast:/flash-lite|flash/,smart:/flash(?!-lite)|pro/},
+    gemini:{name:"Google Gemini",short:"Gemini",keyUrl:"https://aistudio.google.com/apikey",hint:"Free tier available.",speed:"Speed: fast with Gemini 3.5 Flash-Lite; if it’s busy, 3.1 Flash-Lite and then Gemma 4 31B take over automatically. Hindi: very good. Cost: free tier, or pay per use.",fast:/flash-lite|flash/,smart:/flash(?!-lite)|pro/},
     anthropic:{name:"Anthropic Claude (API key)",short:"Claude",keyUrl:"https://console.anthropic.com/settings/keys",hint:"Starts with “sk-ant-”. Billed by Anthropic, separate from a Claude.ai plan.",fmt:/^sk-ant-/,speed:"Speed: fast. Hindi: very good. Cost: pay per use.",fast:/haiku/,smart:/sonnet|opus/},
     openai:{name:"OpenAI",short:"OpenAI",keyUrl:"https://platform.openai.com/api-keys",hint:"Starts with “sk-”.",fmt:/^sk-(?!ant-|or-)/,speed:"Speed: fast. Hindi: good. Cost: pay per use.",fast:/mini|luna|nano/,smart:/terra|sol|^gpt-[0-9.]+$/},
     openrouter:{name:"OpenRouter (many models)",short:"OpenRouter",keyUrl:"https://openrouter.ai/keys",hint:"Starts with “sk-or-”. One key for Gemini, Claude, GPT, Llama and more.",fmt:/^sk-or-/,speed:"Speed and Hindi quality depend on the model you pick. Some models are free.",fast:/flash|haiku|mini/,smart:/sonnet|pro|gpt/},
     groq:{name:"Groq (very fast, free tier)",short:"Groq",keyUrl:"https://console.groq.com/keys",hint:"Starts with “gsk_”. Free tier available.",fmt:/^gsk_/,speed:"Speed: very fast (often under a second). Hindi: fair; open models make more grammar slips. Cost: free tier, or pay per use.",fast:/llama-3\.3-70b|llama-4|gpt-oss/,smart:/gpt-oss-120b|llama-4-maverick|70b/}
   };
-  const DEF={gemini:["gemini-flash-lite-latest","gemini-flash-latest"],anthropic:["claude-haiku-5-5","claude-sonnet-5-5"],openai:["gpt-mini-latest","gpt-mini-latest"],openrouter:["google/gemini-flash-latest","anthropic/claude-sonnet-5.5"],groq:["llama-3.3-70b-versatile","openai/gpt-oss-120b"]};
+  /* Gemini: the primary model, then automatic fallbacks tried in order when a model is busy,
+     slow or unavailable. Names are matched against the key's model list (e.g. a "-preview" suffix). */
+  const GEM_CHAIN=["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemma-4-31b-it"];
+  const GEM_LABEL={"gemini-3.5-flash-lite":"Gemini 3.5 Flash-Lite","gemini-3.1-flash-lite":"Gemini 3.1 Flash-Lite","gemma-4-31b-it":"Gemma 4 31B"};
+  const GEM_TRY=12000,GEM_COOL=60000;            /* ms: time limit per model before falling back; how long a busy model is skipped */
+  const DEF={gemini:[GEM_CHAIN[0],"gemini-flash-latest"],anthropic:["claude-haiku-5-5","claude-sonnet-5-5"],openai:["gpt-mini-latest","gpt-mini-latest"],openrouter:["google/gemini-flash-latest","anthropic/claude-sonnet-5.5"],groq:["llama-3.3-70b-versatile","openai/gpt-oss-120b"]};
   const TIMEOUT={check:15000,reply:30000,chat:45000};   /* ms: key check step 1, step 2, normal AI calls */
   let sample=null,checked=false;
   const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{};}catch(e){return {};}};
@@ -802,7 +807,17 @@ const LLM=(()=>{
     }
     return body;
   }
-  const model=tier=>{const d=DEF[cfg.provider]||["",""];return tier==="quick"?(cfg.fast||d[0]):(cfg.smart||d[1]);};
+  const model=tier=>{if(cfg.provider==="gemini")return lastGem[tier]||geminiChain(tier)[0];const d=DEF[cfg.provider]||["",""];return tier==="quick"?(cfg.fast||d[0]):(cfg.smart||d[1]);};
+  /* ---- Gemini fallback chain ---- */
+  const busyUntil={},gone={},lastGem={},caps={};let fbToastAt=0;
+  const gemLabel=id=>{const k=Object.keys(GEM_LABEL).find(x=>id===x||id.startsWith(x+"-"));return k?GEM_LABEL[k]:id;};
+  function resolveId(want){const L=cfg.models||[];if(!L.length||L.includes(want))return want;
+    return L.find(n=>n===want+"-preview")||L.find(n=>n.startsWith(want+"-"))||want;}
+  function geminiChain(tier){
+    const own=tier==="quick"?(cfg.fast&&cfg.fast!=="gemini-flash-lite-latest"?cfg.fast:null):(cfg.smart||DEF.gemini[1]);
+    const ids=[...new Set([own,...GEM_CHAIN].filter(Boolean).map(x=>resolveId(x.replace(/^models\//,""))))];
+    const ok=ids.filter(id=>!gone[id]);return ok.length?ok:ids;
+  }
   /* Gemini "thinks" before answering by default, which adds seconds to every reply.
      Ask for as little thinking as the model allows. Newer models take thinkingLevel, 2.5 models
      take thinkingBudget, older ones take neither: try in that order and remember what worked. */
@@ -813,21 +828,51 @@ const LLM=(()=>{
     if(!/(^|-)(1\.5|2\.0)/.test(m))v.push({thinkingBudget:pro?128:quick?0:512});
     v.push(null);return v;
   }
+  /* one call to one Gemini/Gemma model. Learns per model whether it takes a thinking setting and JSON mode. */
+  async function geminiOnce(id,prompt,tier,signal,timeout){
+    const c0=caps[id]||(caps[id]={think:0,json:true});
+    const opts=/^gemma/.test(id)?[null]:geminiThinking(id,tier);let b;
+    for(let i=Math.min(c0.think,opts.length-1);i<opts.length;i++){
+      const gc={temperature:0.8};if(c0.json)gc.responseMimeType="application/json";if(opts[i])gc.thinkingConfig=opts[i];
+      try{b=await http("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(id)+":generateContent",
+        {method:"POST",headers:{"content-type":"application/json","x-goog-api-key":cfg.key},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:gc})},signal,timeout,gemLabel(id));
+        c0.think=i;break;}
+      catch(e){
+        if(e.status===400&&/think/i.test(e.detail||"")&&i<opts.length-1)continue;
+        if(e.status===400&&c0.json&&/json|mime/i.test(e.detail||"")){c0.json=false;i--;continue;}
+        throw e;}
+    }
+    const c=b&&b.candidates&&b.candidates[0];
+    if(!c||!c.content)throw fail("api",(b&&b.promptFeedback&&"Blocked by Gemini’s safety filter. Rephrase and try again.")||"Gemini returned no answer.");
+    return parse(c.content.parts.map(x=>x.text||"").join(""));
+  }
+  /* Try the chain in order. Busy (429), overloaded (5xx), slow (timeout) or unavailable models are skipped;
+     a busy model sits out for GEM_COOL so later replies don't wait on it again. */
+  async function viaGeminiChain(prompt,tier,signal,timeout){
+    const chain=geminiChain(tier),now=Date.now();
+    const order=[...chain.filter(id=>!(busyUntil[id]>now)),...chain.filter(id=>busyUntil[id]>now)];
+    let last=null;
+    for(let i=0;i<order.length;i++){
+      const id=order[i],final=i===order.length-1;
+      const t=final?Math.max(timeout||TIMEOUT.chat,GEM_TRY):Math.min(timeout||TIMEOUT.chat,GEM_TRY);
+      try{
+        const r=await geminiOnce(id,prompt,tier,signal,t);
+        if(id!==order[0]&&Date.now()-fbToastAt>GEM_COOL){fbToastAt=Date.now();U.toast(gemLabel(order[0])+" is busy, so "+gemLabel(id)+" answered.");}
+        lastGem[tier]=id;return r;
+      }catch(e){
+        if(e&&e.name==="AbortError")throw e;
+        last=e;
+        if(["rate_limited","server","timeout"].includes(e.code)){busyUntil[id]=Date.now()+GEM_COOL;continue;}
+        if(e.code==="bad_model"){gone[id]=true;continue;}
+        if(e.code==="invalid_json"&&!final)continue;
+        throw e;
+      }
+    }
+    throw last||fail("api","No Gemini model answered.");
+  }
   async function viaKey(prompt,tier,signal,timeout){
     const p=cfg.provider,k=cfg.key,m=model(tier);
-    if(p==="gemini"){
-      const id=m.replace(/^models\//,""),opts=geminiThinking(id,tier);let b;
-      for(let i=thinkOk[id+tier]||0;i<opts.length;i++){
-        const gc={responseMimeType:"application/json",temperature:0.8};if(opts[i])gc.thinkingConfig=opts[i];
-        try{b=await http("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(id)+":generateContent",
-          {method:"POST",headers:{"content-type":"application/json","x-goog-api-key":k},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:gc})},signal,timeout);
-          thinkOk[id+tier]=i;break;}
-        catch(e){if(i<opts.length-1&&e.status===400&&/think/i.test(e.detail||""))continue;throw e;}
-      }
-      const c=b&&b.candidates&&b.candidates[0];
-      if(!c||!c.content)throw fail("api",(b&&b.promptFeedback&&"Blocked by Gemini’s safety filter. Rephrase and try again.")||"Gemini returned no answer.");
-      return parse(c.content.parts.map(x=>x.text||"").join(""));
-    }
+    if(p==="gemini")return viaGeminiChain(prompt,tier,signal,timeout);
     if(p==="anthropic"){
       const b=await http("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":k,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
         body:JSON.stringify({model:m,max_tokens:2500,messages:[{role:"user",content:prompt}]})},signal,timeout);
@@ -843,7 +888,7 @@ const LLM=(()=>{
   async function listModels(p,k,timeout=TIMEOUT.check){
     const who=P[p].short,get=(u,hd)=>http(u,{headers:hd},null,timeout,who);
     if(p==="gemini"){const b=await get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",{"x-goog-api-key":k});
-      return (b.models||[]).filter(x=>(x.supportedGenerationMethods||[]).includes("generateContent")).map(x=>x.name.replace(/^models\//,"")).filter(n=>/^gemini/.test(n)&&!/tts|image|audio|live|embed|vision|robotics|computer|translate|transcribe|omni/.test(n));}
+      return (b.models||[]).filter(x=>(x.supportedGenerationMethods||[]).includes("generateContent")).map(x=>x.name.replace(/^models\//,"")).filter(n=>/^(gemini|gemma)/.test(n)&&!/tts|image|audio|live|embed|vision|robotics|computer|translate|transcribe|omni|nano/.test(n));}
     if(p==="anthropic"){const b=await get("https://api.anthropic.com/v1/models?limit=100",{"x-api-key":k,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"});return (b.data||[]).map(x=>x.id);}
     if(p==="openai"){const b=await get("https://api.openai.com/v1/models",{authorization:"Bearer "+k});
       return (b.data||[]).map(x=>x.id).filter(n=>/^(gpt|o\d|chatgpt)/.test(n)&&!/audio|realtime|tts|transcribe|image|search|embed|instruct|codex|cyber|-\d{4}-\d\d-\d\d/.test(n)).sort();}
@@ -857,11 +902,11 @@ const LLM=(()=>{
   /* ---------- the "add a key" dialog ---------- */
   let dlg=null;
   function form(onDone,inDialog){
-    const draft={provider:cfg.provider&&cfg.provider!=="claude"?cfg.provider:"gemini",key:cfg.key||"",fast:cfg.fast||"",smart:cfg.smart||""};
+    const draft={provider:cfg.provider&&cfg.provider!=="claude"?cfg.provider:"gemini",key:cfg.key||"",fast:cfg.fast||"",smart:cfg.smart||"",models:cfg.models||[]};
     const root=h("div",{class:"byok"});
     const draw=()=>{
       const pr=P[draft.provider];
-      const sel=h("select",{"aria-label":"AI provider",onchange:e=>{draft.provider=e.target.value;draft.fast="";draft.smart="";draft.key=cfg.provider===draft.provider?cfg.key:"";draw();}},
+      const sel=h("select",{"aria-label":"AI provider",onchange:e=>{draft.provider=e.target.value;draft.fast="";draft.smart="";draft.models=[];draft.key=cfg.provider===draft.provider?cfg.key:"";draw();}},
         Object.entries(P).map(([k,v])=>h("option",{value:k,selected:k===draft.provider},v.name)));
       const key=h("input",{type:"password",autocomplete:"off",spellcheck:"false","aria-label":"API key",placeholder:"Paste your "+pr.short+" API key",value:draft.key,oninput:e=>{draft.key=e.target.value.trim();}});
       const show=h("button",{class:"small",onclick:()=>{key.type=key.type==="password"?"text":"password";show.textContent=key.type==="password"?"Show":"Hide";}},"Show");
@@ -895,14 +940,17 @@ const LLM=(()=>{
           try{list=await listModels(draft.provider,draft.key,TIMEOUT.check);}
           catch(e){if(["bad_key","timeout","network","rate_limited","no_credit"].includes(e.code))throw e;note=" (couldn’t list models; continuing)";}
           go(0,"✓",sec(performance.now()-t0)+note);
+          if(draft.provider==="gemini"){draft.models=list;if(draft.fast==="gemini-flash-lite-latest")draft.fast="";}
           if(list.length){dl.replaceChildren(...list.map(n=>h("option",{value:n})));
-            if(!draft.fast){draft.fast=pick(list,pr.fast,list.includes(DEF[draft.provider][0])?DEF[draft.provider][0]:list[0]);fast.value=draft.fast;}
-            if(!draft.smart){draft.smart=pick(list,pr.smart,draft.fast);smart.value=draft.smart;}}
+            if(draft.provider!=="gemini"&&!draft.fast){draft.fast=pick(list,pr.fast,list.includes(DEF[draft.provider][0])?DEF[draft.provider][0]:list[0]);fast.value=draft.fast;}
+            if(draft.provider!=="gemini"&&!draft.smart){draft.smart=pick(list,pr.smart,draft.fast);smart.value=draft.smart;}}
           at=1;cfg={...draft};go(1,"…","");t0=performance.now();
           const r=await viaKey('Reply with ONLY this JSON: {"ok":"हाँ"}',"quick",null,TIMEOUT.reply);
           if(!r||!r.ok)throw fail("bad_reply","The model answered, but not in the expected format.");
           const took=performance.now()-t0;go(1,"✓",sec(took));
-          out.append(h("p",{class:"okline"},"✓ Key works with "+model("quick")+(list.length?" ("+list.length+" models available)":"")+". Test reply took "+sec(took)+(took>8000?", which is slow: see the speed note above.":".")));
+          out.append(h("p",{class:"okline"},"✓ Key works with "+(draft.provider==="gemini"?gemLabel(model("quick")):model("quick"))+(list.length?" ("+list.length+" models available)":"")+". Test reply took "+sec(took)+(took>8000?", which is slow: see the speed note above.":".")));
+          if(draft.provider==="gemini"){const ch=[...new Set([draft.fast,...GEM_CHAIN].filter(Boolean))];
+            out.append(h("p",{class:"muted"},"Fallback chain: "+ch.map(x=>{const id=resolveId(x);return gemLabel(id)+(list.length?(list.includes(id)?" ✓":" (not offered for this key)"):"");}).join(" → ")+". If a model is busy or slow, the next one answers automatically."));}
           if(andSave){cfg={...draft};save();U.toast("AI connected: "+pr.short);onDone&&onDone();}else cfg=prev;
         }catch(e){cfg=prev;go(at,"✗",t0?sec(performance.now()-t0):"");out.append(errBox(e,at+1));}
         finally{running=false;}
@@ -913,7 +961,7 @@ const LLM=(()=>{
         pr.speed?h("p",{class:"muted"},"⚡ "+pr.speed):null,
         h("label",{class:"fl"},"API key",h("div",{class:"row",style:"flex-wrap:nowrap"},key,show)),
         h("details",{},h("summary",{},"Models (optional)"),
-          h("p",{class:"muted"},"Fast model: replies, coaching and the tutor. Smart model: the “Smarter partner” option and generated questions. Leave blank to choose automatically."),
+          h("p",{class:"muted"},"Fast model: replies, coaching and the tutor. Smart model: the “Smarter partner” option and generated questions. Leave blank to choose automatically."+(draft.provider==="gemini"?" For Gemini, blank means Gemini 3.5 Flash-Lite, falling back to Gemini 3.1 Flash-Lite and then Gemma 4 31B when a model is busy.":"")),
           h("label",{class:"fl"},"Fast model",fast),h("label",{class:"fl"},"Smart model",smart),dl),
         h("div",{class:"row"},h("button",{class:"primary",onclick:()=>test(true)},"Save and connect"),h("button",{onclick:()=>test(false)},"Test only"),
           cfg.key?h("button",{onclick:()=>{cfg={provider:sample&&BYOK?"claude":""};save();U.toast("Key removed from this device");onDone&&onDone();}},"Remove key"):null,
@@ -970,7 +1018,7 @@ const LLM=(()=>{
     status:()=>mode()!=="none"?"ready":checked?(BYOK?"nokey":"none"):"checking",
     mode,builtIn,errorText,prompt,form,
     name:()=>mode()==="key"?P[cfg.provider].short:"Claude",
-    providerLabel:()=>mode()==="key"?P[cfg.provider].name+" · "+model("quick"):mode()==="claude"?"Claude on claude.ai (no key needed)":"Not connected",
+    providerLabel:()=>mode()==="key"?P[cfg.provider].name+" · "+(cfg.provider==="gemini"?gemLabel(model("quick"))+" (with automatic fallback)":model("quick")):mode()==="claude"?"Claude on claude.ai (no key needed)":"Not connected",
     useBuiltIn(){cfg={provider:"claude"};save();},
     async json(prompt,{modelTier="quick",signal}={}){
       const m=mode();

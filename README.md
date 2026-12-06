@@ -43,11 +43,13 @@ Conversations are powered by an AI model:
 
 | Provider | Speed | Hindi quality | Cost |
 |---|---|---|---|
-| Google Gemini | Medium (free-tier keys can be slow at busy times) | Very good | Free tier, or pay per use |
+| Google Gemini | Fast (Gemini 3.5 Flash-Lite, with automatic fallback) | Very good | Free tier, or pay per use |
 | Groq | Very fast | Fair (open models make more grammar slips) | Free tier, or pay per use |
 | Anthropic Claude | Fast | Very good | Pay per use |
 | OpenAI | Fast | Good | Pay per use |
 | OpenRouter | Depends on the model | Depends on the model | Some models are free |
+
+**Gemini fallback chain.** With Gemini, replies come from **Gemini 3.5 Flash-Lite**. If it's busy (rate limit or overload), too slow (no answer within 12 seconds) or not offered for your key, **Gemini 3.1 Flash-Lite** answers instead, and then **Gemma 4 31B**. A busy model is skipped for a minute so later replies don't wait on it, and a short notice tells you when a fallback answered. The key check shows which models in the chain your key can use.
 
 For faster replies, leave **Smarter partner** (Settings → Voice and text) switched off.
 
