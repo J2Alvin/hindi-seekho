@@ -305,6 +305,16 @@ html:root[data-mode=dark] .letter{filter:brightness(.92)}
 .obj{font-size:.85rem;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
 .obj.done{background:var(--okbg);color:var(--ok);border-color:transparent;animation:pop .5s var(--ease)}
 .mission{margin-top:8px;padding:8px 12px;border-radius:14px;background:var(--okbg);color:var(--ok);font-weight:700}
+.hud-who{cursor:pointer}
+.hud-tog{flex:none;min-width:40px;min-height:40px;padding:0;justify-content:center;font-size:1.1rem}
+.hud.collapsed{padding-block:8px}
+.hud.collapsed .bigav{width:38px;height:38px;font-size:1.4rem}
+.hud.collapsed .hud-sum{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.85rem}
+.hud.collapsed .mission{margin-top:6px;padding:6px 10px;font-size:.92rem}
+/* no dog during conversations: it covers the composer on phones */
+body.chatting .mitthu{display:none!important}
+@media (max-width:799px){.hud:not(.collapsed){max-height:46vh;overflow:auto}.hud:not(.collapsed) .hud-top{align-items:flex-start}.hud .bigav{width:44px;height:44px;font-size:1.6rem}.hud .vbar i{width:7px;height:13px}.hud .vibe{font-size:1.1rem}.hud .obj{font-size:.8rem;padding:2px 8px}}
+@media (max-width:520px){.composer .row{flex-wrap:nowrap}.composer .row .lbl{display:none}.composer .row button{min-width:0}.composer .row .primary,.composer .row .mic{flex:1 1 auto}.dock .composer textarea{min-height:48px}}
 .log{display:flex;flex-direction:column;gap:12px;margin:12px 0}
 .bwrap{display:flex;gap:8px;align-items:flex-end;flex-direction:column}
 .bwrap.them{flex-direction:row;align-items:flex-start}
@@ -2508,7 +2518,7 @@ const Play=(()=>{
       const ev=s.ev;s.ev=null;
       if(ev)setTimeout(()=>{if(!alive(s))return;
         if(ev==="objective"||ev==="mission"){const chip=hudEl&&hudEl.querySelector('.obj[data-i="'+s.fresh[0]+'"]');
-          if(ev==="mission")Royal.react("mission");else Royal.react("objective",{at:chip,say:"🎯 "+s.sc.obj[s.fresh[0]]+" ✓"});}
+          if(ev==="mission")Royal.react("mission");else{Royal.react("objective",{at:chip,say:"🎯 "+s.sc.obj[s.fresh[0]]+" ✓"});if(!chip)U.toast("🎯 "+s.sc.obj[s.fresh[0]]+" ✓");}}
         else if(ev==="combo")Royal.react("combo",{arg:s.combo,say:"🔥 "+s.combo+"× combo!"});
         else Royal.react(ev);},250);
       else Royal.react("reply",{quiet:true});
@@ -2564,16 +2574,26 @@ const Play=(()=>{
         h("div",{class:"row tools"},h("button",{class:"small","aria-label":"Listen",onclick:()=>say(t.text)},Ic("vol")),
           t.en?h("button",{class:"small",onclick:()=>{t.showEn=!t.showEn;en.classList.toggle("force",t.showEn);}},"EN"):null,t.explain?null:exp)));
   }
+  /* Goals panel: collapsed by default on phones so the chat stays visible; the choice is remembered. */
+  const hudOpen=()=>{const o=G.g().hudOpen;return o==null?innerWidth>=800:!!o;};
+  function toggleHud(){G.g().hudOpen=!hudOpen();State.save();Sfx.play("tap");hud();}
   function hud(){
     const s=S;if(!hudEl)return;
     const v=s.vibes.slice(-4),avg=v.length?v.reduce((a,b)=>a+b,0)/v.length:0,seg=Math.max(0,Math.min(5,Math.round((avg+1)/3*5)));
     const face=["🥶","😐","🙂","😄","🤩","🔥"][seg];
+    const open=hudOpen(),nObj=s.sc.obj.length,nDone=s.done.size,min=s.sc.min||6;
+    hudEl.classList.toggle("collapsed",!open);
+    const tog=h("button",{class:"small hud-tog","aria-expanded":String(open),"aria-label":open?"Hide goals":"Show goals",title:open?"Hide goals":"Show goals",onclick:toggleHud},open?"▴":"▾");
+    const summary=(nObj?"🎯 "+nDone+"/"+nObj+" goals · ":"")+"💬 "+s.sent+"/"+min;
     hudEl.replaceChildren(...[
-      h("div",{class:"hud-top"},h("span",{class:"bigav"},s.sc.av),h("div",{},h("b",{},s.sc.who),h("div",{class:"muted"},s.sc.title+" · "+Content.levels[s.level][0])),
-        s.kind==="place"?null:h("div",{class:"meters"},h("span",{class:"vibe",title:"Conversation vibe: keep it flowing!"},face,h("span",{class:"vbar"},[0,1,2,3,4].map(i=>h("i",{class:i<seg?"on":""})))),
-          s.combo>=2?h("span",{class:"combo"},"🔥 "+s.combo+"×"):null,h("span",{class:"msgs",title:"Your messages so far / needed to clear the scene"},"💬 "+s.sent+"/"+(s.sc.min||6)))),
-      s.sc.obj.length?h("div",{class:"objs"},s.sc.obj.map((o,i)=>h("span",{class:"obj"+(s.done.has(i)?" done":""),"data-i":i},(s.done.has(i)?"✅ ":"⬜ ")+o))):h("p",{class:"muted"},s.sc.mission),
-      (!s.missionDone&&s.sc.obj.length&&s.done.size===s.sc.obj.length)?h("div",{class:"mission wait"},"All objectives done! Keep the conversation going: "+Math.max(0,(s.sc.min||6)-s.sent)+" more message(s) to clear the scene."):null,
+      h("div",{class:"hud-top"},h("span",{class:"bigav"},s.sc.av),
+        h("div",{class:"hud-who",onclick:toggleHud},h("b",{},s.sc.who),open?h("div",{class:"muted"},s.sc.title+" · "+Content.levels[s.level][0]):h("div",{class:"muted hud-sum"},summary)),
+        s.kind==="place"?null:open?h("div",{class:"meters"},h("span",{class:"vibe",title:"Conversation vibe: keep it flowing!"},face,h("span",{class:"vbar"},[0,1,2,3,4].map(i=>h("i",{class:i<seg?"on":""})))),
+          s.combo>=2?h("span",{class:"combo"},"🔥 "+s.combo+"×"):null,h("span",{class:"msgs",title:"Your messages so far / needed to clear the scene"},"💬 "+s.sent+"/"+min))
+          :h("span",{class:"vibe",title:"Conversation vibe"},face,s.combo>=2?h("span",{class:"combo"}," 🔥"+s.combo+"×"):null),
+        tog),
+      open?(nObj?h("div",{class:"objs"},s.sc.obj.map((o,i)=>h("span",{class:"obj"+(s.done.has(i)?" done":""),"data-i":i},(s.done.has(i)?"✅ ":"⬜ ")+o))):h("p",{class:"muted"},s.sc.mission)):null,
+      (open&&!s.missionDone&&nObj&&nDone===nObj)?h("div",{class:"mission wait"},"All objectives done! Keep the conversation going: "+Math.max(0,min-s.sent)+" more message(s) to clear the scene."):null,
       s.missionDone?h("div",{class:"mission"},"🎯 Mission complete! Keep chatting for a better vibe, or ",h("button",{class:"small primary",onclick:finish},"Finish scene")):null].filter(Boolean));
   }
   function paint(scroll){
@@ -2643,7 +2663,7 @@ const Play=(()=>{
       hudEl,logEl,
       h("div",{class:"dock"},h("div",{class:"card composer"},hintEl,box,
         h("div",{class:"row"},micBtn,h("button",{class:"primary",onclick:send},"Send"),
-          h("button",{class:"small",onclick:()=>Tutor.toggle()},Ic("spark")," Ask tutor"),S.kind==="place"?null:h("button",{class:"small",onclick:hint},"💡 Hint")),statusEl))];
+          h("button",{class:"small","aria-label":"Ask tutor",onclick:()=>Tutor.toggle()},Ic("spark"),h("span",{class:"lbl"}," Ask tutor")),S.kind==="place"?null:h("button",{class:"small","aria-label":"Hint",onclick:hint},"💡",h("span",{class:"lbl"}," Hint"))),statusEl))];
   }
   function hub(){
     document.body.classList.remove("chatting");
