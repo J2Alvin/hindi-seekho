@@ -830,6 +830,121 @@ const State = (()=>{
 })();
 
 /* ===== SPEECH (text to speech) ===== */
+/* ===== CHARACTER VOICES: Gemini TTS (gemini-3.8-flash-lite-tts) with the user's own Gemini key =====
+   characterVoices: one prebuilt Gemini voice and a delivery style per character ID.
+   A character ID is the character's name in lower case with dashes (see charId), e.g. "sharma-aunty".
+   The style goes in speechMetadata, never in the text: Gemini 3.8 TTS reads the text verbatim. */
+const CHARACTER_VOICES={
+  tutor:         {voiceName:"Aoede",       style:"warm, encouraging, clear Delhi Hindi pronunciation, unhurried pace"},
+  royal:         {voiceName:"Fenrir",      style:"playful, cheeky, excitable young voice, friendly casual Delhi Hindi"},
+  raju:          {voiceName:"Sadachbia",   style:"cheerful, chatty Delhi auto-rickshaw driver, quick colloquial Hindi"},
+  "sharma-aunty":{voiceName:"Sulafat",     style:"warm, motherly, curious middle-aged Delhi landlady, affectionate"},
+  kabir:         {voiceName:"Puck",        style:"energetic, friendly, jokey young man, fast casual conversational Hindi"},
+  neha:          {voiceName:"Kore",        style:"bright, polite, efficient office Hindi"},
+  priya:         {voiceName:"Leda",        style:"witty, welcoming young woman, natural conversational Hindi"},
+  "priya-guests":{voiceName:"Leda",        style:"festive, excited, natural conversational Hindi at a wedding"},
+  pappu:         {voiceName:"Zubenelgenubi",style:"casual, gossipy street chai-wala, rustic Delhi Hindi"},
+  lalit:         {voiceName:"Algenib",     style:"dramatic, persuasive market seller, slightly gravelly, colloquial Hindi"},
+  "mrs-kapoor":  {voiceName:"Vindemiatrix",style:"gentle, kind elderly woman, detailed and unhurried Hindi"},
+  zoya:          {voiceName:"Despina",     style:"smooth, witty, literary young woman, soft Urdu-tinged Hindi"},
+  "dr-mehra":    {voiceName:"Iapetus",     style:"brisk but kind doctor, clear and precise Hindi"},
+  "bua-ji":      {voiceName:"Pulcherrima", style:"forward, nosy, theatrical middle-aged aunty, expressive Hindi"},
+  bunty:         {voiceName:"Achird",      style:"over-excited, friendly young man, fast and animated Hindi"},
+  vikram:        {voiceName:"Algieba",     style:"smooth-talking, slightly defensive colleague, corporate Hindi"},
+  "mr-malhotra": {voiceName:"Charon",      style:"deep, calm, sceptical company founder, measured and authoritative Hindi"},
+  dadi:          {voiceName:"Gacrux",      style:"mature, warm, poetic elderly woman, Urdu-tinged old-Delhi Hindi, unhurried"},
+  "radio-bulbul":{voiceName:"Gacrux",      style:"warm, theatrical radio storyteller, poetic old-Delhi Hindi"},
+  partner:       {voiceName:"Schedar",     style:"natural, fluent native Hindi conversation"},   /* Talk-mode challenges */
+  "dialogue-a":  {voiceName:"Kore",        style:"natural, fast native conversational Hindi"},    /* Lab dialogues, speaker A */
+  "dialogue-b":  {voiceName:"Orus",        style:"natural, fast native conversational Hindi"}     /* Lab dialogues, speaker B */
+};
+const DEFAULT_CHARACTER_VOICE={voiceName:"Aoede",style:"clear, natural Hindi"};
+/* "Sharma Aunty" -> "sharma-aunty", "Dadi (Bulbul)" -> "dadi", "Royal (as a friendly local)" -> "royal" */
+const charId=who=>String(who||"").toLowerCase().replace(/\([^)]*\)/g,"").replace(/[^a-z]+/g,"-").replace(/^-+|-+$/g,"");
+const characterVoice=id=>CHARACTER_VOICES[id]||DEFAULT_CHARACTER_VOICE;
+
+const GeminiTTS=(()=>{
+  const MODEL="gemini-3.8-flash-lite-tts", TIMEOUT=25000, COOL=60000;
+  const URL_="https://generativelanguage.googleapis.com/v1beta/models/"+MODEL+":generateContent";
+  const cache=new Map();            /* "voice|style|text" -> blob URL, so replays don't cost another call */
+  let audio=null, finish=null, coolUntil=0, legacyVoice=null;
+  const key=()=>{try{return LLM.geminiKey();}catch(e){return "";}};
+  const enabled=()=>{const g=State.data&&State.data.game;return !(g&&g.gemVoice===false);};
+  const ready=()=>enabled()&&!!key()&&Date.now()>=coolUntil;
+  const fail=(code,msg,status)=>{const e=new Error(msg);e.code=code;if(status)e.status=status;return e;};
+  /* 16-bit mono PCM -> WAV, for responses that come back headerless (audio/L16, audio/pcm) */
+  function wav(pcm,rate){
+    const b=new ArrayBuffer(44+pcm.length),v=new DataView(b),s=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i));};
+    s(0,"RIFF");v.setUint32(4,36+pcm.length,true);s(8,"WAVE");s(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+    v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,"data");v.setUint32(40,pcm.length,true);
+    new Uint8Array(b,44).set(pcm);return b;
+  }
+  function toBlob(inline){
+    const bin=atob(inline.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    const mt=String(inline.mimeType||"").toLowerCase();
+    if(String.fromCharCode(u[0],u[1],u[2],u[3])==="RIFF"||/wav/.test(mt))return new Blob([u],{type:"audio/wav"});
+    if(/mpeg|mp3|ogg|opus/.test(mt))return new Blob([u],{type:mt.split(";")[0]});
+    const r=+((mt.match(/rate=(\d+)/)||[])[1])||24000;               /* L16 / PCM default: 24 kHz mono */
+    return new Blob([wav(u,r)],{type:"audio/wav"});
+  }
+  function body(text,v,style,legacy){
+    return {contents:[{parts:[{text,speechMetadata:{style}}]}],
+      generationConfig:{responseModalities:["AUDIO"],speechConfig:{languageCode:"hi-IN",
+        voiceConfig:legacy===false?{voice:v.voiceName}:{prebuiltVoiceConfig:{voiceName:v.voiceName}}}}};
+  }
+  async function call(text,v,style,legacy){
+    const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),TIMEOUT);let r,b=null;
+    try{r=await fetch(URL_,{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":key()},body:JSON.stringify(body(text,v,style,legacy)),signal:ctrl.signal});
+      try{b=await r.json();}catch(e){}}
+    catch(e){throw fail(e&&e.name==="AbortError"?"timeout":"network",e&&e.name==="AbortError"?"Gemini voice took too long.":"Couldn’t reach Gemini voice.");}
+    finally{clearTimeout(t);}
+    if(!r.ok){const m=String(b&&b.error&&b.error.message||"HTTP "+r.status),st=r.status;
+      if(st===401||st===403||/API_KEY_INVALID|api key not valid/i.test(m))throw fail("bad_key","Gemini rejected the API key.",st);
+      if(st===429||/quota|RESOURCE_EXHAUSTED/i.test(m))throw fail("rate_limited","Gemini voice quota reached for now.",st);
+      if(st===404)throw fail("bad_model","This key can’t use "+MODEL+".",st);
+      throw fail(st===400&&/voice/i.test(m)?"bad_voice":"api",m,st);}
+    const parts=b&&b.candidates&&b.candidates[0]&&b.candidates[0].content&&b.candidates[0].content.parts||[];
+    const p=parts.find(x=>x.inlineData&&x.inlineData.data);
+    if(!p)throw fail("no_audio","Gemini returned no audio.");
+    return toBlob(p.inlineData);
+  }
+  /* fetch (or reuse) the audio for one line; returns a blob URL */
+  async function audioFor({text,characterId,slow=false}){
+    const v=characterVoice(characterId);
+    const style=v.style+(slow?", spoken very slowly and clearly for a beginner":"");
+    const k=v.voiceName+"|"+style+"|"+text;
+    if(cache.has(k))return cache.get(k);
+    let blob;
+    try{blob=await call(text,v,style,legacyVoice);}
+    catch(e){ /* if the API refuses prebuiltVoiceConfig, retry once with the newer voiceConfig.voice form and remember it */
+      if(e.code!=="bad_voice"||legacyVoice===false)throw e;
+      blob=await call(text,v,style,false);legacyVoice=false;}
+    const url=URL.createObjectURL(blob);
+    cache.set(k,url);if(cache.size>80){const [old]=cache.keys();URL.revokeObjectURL(cache.get(old));cache.delete(old);}
+    return url;
+  }
+  let seq=0;
+  function stop(){seq++;if(audio){try{audio.pause();}catch(e){}audio=null;}if(finish){const f=finish;finish=null;f();}}
+  /* speakHindiLine: generate and play one line in the character's voice. Resolves when playback ends or is stopped. */
+  async function speakHindiLine({text,characterId,slow=false,rate=1}){
+    stop();const my=seq;
+    let url;
+    try{url=await audioFor({text,characterId,slow});}catch(e){if(my!==seq)return;throw e;}
+    if(my!==seq)return;               /* stopped, or another line started, while the audio was being made */
+    return new Promise((res,rej)=>{
+      const a=new Audio(url);audio=a;finish=res;
+      a.playbackRate=slow?1:Math.max(0.7,Math.min(1.5,rate));
+      a.onended=()=>{if(audio===a){audio=null;finish=null;}res();};
+      a.onerror=()=>{if(audio===a){audio=null;finish=null;}rej(fail("play","The audio couldn’t play."));};
+      a.play().catch(e=>{if(audio===a){audio=null;finish=null;}rej(fail("play",e&&e.name==="NotAllowedError"?"Tap Listen to play audio.":"The audio couldn’t play."));});
+    });
+  }
+  /* after a quota or key problem, use the device voice for a minute instead of failing every line */
+  const cool=e=>{if(e&&/bad_key|rate_limited|bad_model|network/.test(e.code))coolUntil=Date.now()+COOL;};
+  return {MODEL,ready,enabled,speakHindiLine,stop,cool};
+})();
+const speakHindiLine=GeminiTTS.speakHindiLine;
+
 const Speech = (()=>{
   const synth=window.speechSynthesis||null;
   let voice=null, claudeTts=null, checked=false;
@@ -840,13 +955,27 @@ const Speech = (()=>{
     setTimeout(()=>{pick();checked=true;S.onChange&&S.onChange();},1800);
     try{if(window.claude&&window.claude.use){claudeTts=await window.claude.use("tts");S.onChange&&S.onChange();}}catch(e){}
   };
-  S.status=()=>voice?"device":claudeTts?"claude":checked?"none":"checking";
+  S.status=()=>GeminiTTS.ready()?"gemini":voice?"device":claudeTts?"claude":checked?"none":"checking";
   S.voiceName=()=>voice?voice.name+" ("+voice.lang+")":"";
   S.help="To add a Hindi voice. Windows: Settings → Time & language → Language & region → Add a language → हिन्दी, include Speech. Android: Settings → search “Text-to-speech” → Google engine → Install voice data → Hindi. iPhone/iPad: Settings → Accessibility → Spoken Content (or Read & Speak) → Voices → Hindi. Mac: System Settings → Accessibility → Spoken Content → System voice → Manage Voices → Hindi. Then restart the browser.";
-  S.stop=()=>{try{synth&&synth.cancel();claudeTts&&claudeTts.stop().catch(()=>{});}catch(e){}};
-  S.say=(text,mult=1,abs=0)=>{
+  S.stop=()=>{try{GeminiTTS.stop();synth&&synth.cancel();claudeTts&&claudeTts.stop().catch(()=>{});}catch(e){}};
+  let warned=0;
+  /* characterId picks the Gemini voice (see CHARACTER_VOICES). With a Gemini key, lines are spoken by Gemini TTS;
+     if that fails, the device voice (or Claude's) reads the line instead. */
+  S.say=(text,mult=1,abs=0,characterId="tutor")=>{
     const clean=String(text).replace(/_+/g," ").replace(/\([^)]*\)/g,"").trim();
     const rate=Math.max(0.5,Math.min(1.5,(abs||State.data.settings.rate)*mult));
+    if(clean&&GeminiTTS.ready()){
+      try{synth&&synth.cancel();}catch(e){}
+      return GeminiTTS.speakHindiLine({text:clean,characterId,slow:rate<0.78,rate}).catch(e=>{
+        GeminiTTS.cool(e);
+        if(e&&e.code==="play")return U.toast(e.message);
+        if(Date.now()-warned>30000){warned=Date.now();U.toast("Gemini voice: "+(e&&e.message||"failed")+" Using the device voice.");}
+        return local(clean,rate);});
+    }
+    return local(clean,rate);
+  };
+  const local=(clean,rate)=>{
     const viaClaude=()=>claudeTts.speak(clean,{language:"hi",rate:Math.max(0.7,Math.min(1.5,rate))}).then(()=>{},()=>U.toast("Audio didn’t play. "+(voice?"Please tap again.":"Add a Hindi voice (see Settings).")));
     try{
       if(!voice&&claudeTts) return viaClaude();
@@ -857,6 +986,7 @@ const Speech = (()=>{
       return new Promise(res=>{let d=false;const f=()=>{if(!d){d=true;res();}};u.onend=f;u.onerror=f;setTimeout(f,Math.max(4000,clean.length*380/rate));synth.speak(u);});
     }catch(e){U.toast("Audio isn’t available right now. You can keep going without it.");return Promise.resolve();}
   };
+  S.gemini=()=>GeminiTTS.ready();
   return S;
 })();
 
@@ -1210,6 +1340,7 @@ const LLM=(()=>{
     async init(){try{if(window.claude&&window.claude.use)sample=await window.claude.use("sample");}catch(e){}checked=true;},
     status:()=>mode()!=="none"?"ready":checked?(BYOK?"nokey":"none"):"checking",
     mode,builtIn,errorText,prompt,form,
+    geminiKey:()=>mode()==="key"&&cfg.provider==="gemini"?cfg.key:"",
     name:()=>mode()==="key"?P[cfg.provider].short:"Claude",
     providerLabel:()=>mode()==="key"?P[cfg.provider].name+" · "+(cfg.provider==="gemini"?gemLabel(model("quick"))+" (with automatic fallback)":model("quick")):mode()==="claude"?"Claude on claude.ai (no key needed)":"Not connected",
     useBuiltIn(){cfg={provider:"claude"};save();},
@@ -1389,7 +1520,7 @@ const Talk=(()=>{
   const {h}=U;
     let S=null, summaryData=null, logEl=null, box=null, micBtn=null, statusEl=null, ctl=new AbortController(), timer=null;
   const prefs=()=>State.data.talk||(State.data.talk={level:"c2",deep:false,auto:true,hide:false,rate:1.1,send:true,pressure:false});
-  const say=(text,mult=1)=>{Mic.stop();Speech.say(text,1,prefs().rate*mult);};
+  const say=(text,mult=1)=>{Mic.stop();Speech.say(text,1,prefs().rate*mult,"partner");};
   const hiBlock=(text,en)=>h("div",{class:"hi"},h("div",{class:"dev",lang:"hi"},text),h("div",{class:"rom"},U.isDev(text)?Translit.of(text):""),en?h("div",{class:"en"},en):null);
   const btn=(label,fn,cls)=>h("button",{class:"small "+(cls||""),onclick:fn},label);
   const alive=s=>S===s;
@@ -1709,7 +1840,7 @@ const Lab=(()=>{
   const rate=()=>SPEEDS[lab().speed][1];
   const back=(l,to)=>h("button",{class:"small",onclick:()=>{tok++;UI.go({name:to});}},"← "+l);
   const hi=(d,e)=>h("div",{class:"hi"},h("div",{class:"dev",lang:"hi"},d),h("div",{class:"rom"},Translit.of(d)),e?h("div",{class:"en"},e):null);
-  const speak=(t,mult=1)=>{tok++;Mic.stop();return Speech.say(t,mult,rate());};
+  const speak=(t,mult=1,who="tutor")=>{tok++;Mic.stop();return Speech.say(t,mult,rate(),who);};
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
   const clean=w=>w.replace(/[।?!,.;:"“”‘’()]/g,"");
   const speedBar=onchange=>{const w=h("div",{class:"row"});const d=()=>w.replaceChildren(h("span",{class:"muted"},"Speed"),...SPEEDS.map(([n],i)=>h("button",{class:"small","aria-pressed":String(i===lab().speed),onclick:()=>{lab().speed=i;State.save();d();onchange&&onchange();}},n)));d();return w;};
@@ -1778,13 +1909,13 @@ const Lab=(()=>{
       let shown=false,plays=0;
       const linesEl=h("div",{class:"veil"});
       const lineEls=d.lines.map((l,i)=>{const el=h("div",{class:"line"},h("span",{class:"who"},l[0]),
-        h("button",{class:"small","aria-label":"Play line "+(i+1),onclick:()=>{plays++;speak(l[1]);}},Ic("vol")," Line "+(i+1)),
+        h("button",{class:"small","aria-label":"Play line "+(i+1),onclick:()=>{plays++;speak(l[1],1,"dialogue-"+String(l[0]).toLowerCase());}},Ic("vol")," Line "+(i+1)),
         h("div",{class:"hi tx"},h("div",{class:"dev",lang:"hi"},l[1]),h("div",{class:"rom"},Translit.of(l[1])),h("div",{class:"en"},l[2])));return el;});
       linesEl.append(...lineEls);
       const reveal=h("button",{onclick:()=>{shown=!shown;linesEl.classList.toggle("veil",!shown);reveal.textContent=shown?"Hide transcript":"Reveal transcript";}},"Reveal transcript");
       const playAll=h("button",{class:"primary",onclick:async()=>{
         const my=++tok;Speech.stop();Mic.stop();plays++;
-        for(let i=0;i<d.lines.length;i++){if(my!==tok)break;lineEls.forEach(e=>e.classList.remove("playing"));lineEls[i].classList.add("playing");await Speech.say(d.lines[i][1],1,rate());if(my!==tok)break;await wait(350);}
+        for(let i=0;i<d.lines.length;i++){if(my!==tok)break;lineEls.forEach(e=>e.classList.remove("playing"));lineEls[i].classList.add("playing");await Speech.say(d.lines[i][1],1,rate(),"dialogue-"+String(d.lines[i][0]).toLowerCase());if(my!==tok)break;await wait(350);}
         lineEls.forEach(e=>e.classList.remove("playing"));}},Ic("vol")," Play whole dialogue");
       const qbox=h("div");
       const start=()=>{const qs=d.qs.map(([q,o,x])=>({t:"mc",q,o,a:0,x,skill:"listening"}));swap(qbox,h("h2",{},"Questions"));const inner=h("div");qbox.append(inner);Quiz.run(inner,U.shuffle(qs),{});qbox.scrollIntoView({behavior:"smooth"});};
@@ -2353,7 +2484,7 @@ const Mascot=(()=>{
     body=document.createElement("div");body.className="m-body";body.innerHTML=C.svg;
     bub=document.createElement("div");bub.className="m-bub";bub.setAttribute("role","status");bub.setAttribute("aria-live","polite");
     el.append(bub,body);document.body.append(el);pupil=body.querySelector(".m-pupil");
-    el.addEventListener("click",()=>{const l=pick(C.lines.click);react("click",{say:l[0]+"  ("+l[1]+")"});Speech.say(l[0],1.05);});
+    el.addEventListener("click",()=>{const l=pick(C.lines.click);react("click",{say:l[0]+"  ("+l[1]+")"});Speech.say(l[0],1.05,0,"royal");});
     addEventListener("pointermove",move,{passive:true});addEventListener("resize",home);
     addEventListener("input",e=>{if(e.target&&e.target.matches&&e.target.matches("main textarea")){anim("peek",900);}},true);
     home();x=tx=hx;y=ty=hy;set(G.g().mascot);raf=requestAnimationFrame(loop);fidget();
@@ -2366,7 +2497,7 @@ const Royal=Mascot,Mitthu=Mascot;
 /* ===== Hindi Seekho Lite: game state ===== */
 const G=(()=>{
   const g=()=>{const d=State.data.game||(State.data.game={});
-    const def={xp:0,stars:{},unlockedTo:0,freeRoam:false,onboarded:false,name:"",gender:"m",msgs:0,voiceMsgs:0,flawRun:0,bestCombo:0,vibe2:0,badges:{},streak:{last:"",n:0},tutorQs:0,freeDone:0,seenNote:{},aced:0,skin:"light",mascot:"follow",autoRead:true,showDev:true,showRom:true,showEn:false,deep:false,rate:1,sound:true,volume:0.6};
+    const def={xp:0,stars:{},unlockedTo:0,freeRoam:false,onboarded:false,name:"",gender:"m",msgs:0,voiceMsgs:0,flawRun:0,bestCombo:0,vibe2:0,badges:{},streak:{last:"",n:0},tutorQs:0,freeDone:0,seenNote:{},aced:0,skin:"light",mascot:"follow",autoRead:true,gemVoice:true,showDev:true,showRom:true,showEn:false,deep:false,rate:1,sound:true,volume:0.6};
     for(const k in def)if(d[k]===undefined)d[k]=JSON.parse(JSON.stringify(def[k]));if(!["light","dark","auto"].includes(d.skin))d.skin="light";return d;};
   const lvl=xp=>Math.floor(Math.sqrt(xp/40))+1, need=l=>40*(l-1)*(l-1);
   const sc=(c,i)=>Story[c].scenes[i];
@@ -2456,7 +2587,7 @@ Return ONLY JSON, no markdown fences: {"reply":"next question in Hindi, or a war
 /* ===== The conversation screen ===== */
 const Play=(()=>{
   let S=null,logEl,box,micBtn,statusEl,hintEl,hudEl,ctl=new AbortController(),idleT=0;
-  const say=t=>{Mic.stop();Speech.say(t,1,G.g().rate);};
+  const say=(t,who)=>{Mic.stop();Speech.say(t,1,G.g().rate,who||charId(S&&S.sc&&S.sc.who));};
   const alive=s=>S===s;
   const FREE_OBJ=["Ask at least 2 questions back","Share an opinion","Tell a short story from your life","React to something they said with feeling","Bring up a new related topic"];
   function begin(kind,sc,ch,level,extra={}){
@@ -2682,7 +2813,7 @@ const Play=(()=>{
     const n=Story[c].note;
     Modal.open([h("div",{class:"letter"},h("small",{class:"muted"},"📜 A folded note under your door…"),
       h("p",{class:"dev hand",lang:"hi"},G.gen(n.hi)),h("p",{class:"rom"},Translit.of(G.gen(n.hi))),h("p",{class:"en"},n.en),
-      h("p",{class:"tease"},n.tease),h("div",{class:"row"},h("button",{class:"small",onclick:()=>say(G.gen(n.hi))},Ic("vol")," Listen"),h("button",{class:"primary",onclick:Modal.close},c<7?"Chapter "+(c+2)+" unlocked →":"The end ❤️")))],{onClose:()=>{Fx.popper();UI.go("story");}});
+      h("p",{class:"tease"},n.tease),h("div",{class:"row"},h("button",{class:"small",onclick:()=>say(G.gen(n.hi),"dadi")},Ic("vol")," Listen"),h("button",{class:"primary",onclick:Modal.close},c<7?"Chapter "+(c+2)+" unlocked →":"The end ❤️")))],{onClose:()=>{Fx.popper();UI.go("story");}});
   }
   return {screen,startScene,startFree,startPlace,sceneIntro,noteReveal,active:()=>!!(S&&!S.ended),
     ctx:()=>{if(!S||S.ended||!document.body.classList.contains("chatting"))return null;const prev=[...S.turns].reverse().find(t=>!t.me&&t.text);
@@ -2747,8 +2878,9 @@ const UI=(()=>{
         h("p",{},"Speech speed: "+d.rate.toFixed(2)+"×"),h("input",{type:"range",min:"0.6",max:"1.4",step:"0.05",value:d.rate,"aria-label":"Speech speed",onchange:e=>{d.rate=+e.target.value;State.save();render();}}),
         tog("autoRead","Read replies aloud automatically"),tog("showDev","Show Hindi script (अ)",applySkin),tog("showRom","Show romanization (abc)",applySkin),tog("showEn","Show English translations (EN); otherwise tap EN on a message",applySkin),
         tog("deep","Smarter partner (richer Hindi, slower replies)"),
-        h("button",{class:"small",onclick:()=>Speech.say("नमस्ते! मैं रॉयल हूँ।",1,d.rate)},Ic("vol")," Test voice"),
-        h("p",{class:"muted"},{device:"Using device voice: "+Speech.voiceName(),claude:"Using a Claude voice (no Hindi voice on this device).",none:"No Hindi voice found. Add one in your device’s language settings.",checking:"Checking voices…"}[Speech.status()]||"")),
+        tog("gemVoice","Give each character their own Gemini voice (needs a Gemini key)",()=>render()),
+        h("button",{class:"small",onclick:()=>Speech.say("नमस्ते! मैं रॉयल हूँ।",1,d.rate,"royal")},Ic("vol")," Test voice"),
+        h("p",{class:"muted"},{gemini:"Using Gemini voices ("+GeminiTTS.MODEL+"), a different voice for each character. Each new line uses your Gemini key’s quota.",device:"Using device voice: "+Speech.voiceName(),claude:"Using a Claude voice (no Hindi voice on this device).",none:"No Hindi voice found. Add one in your device’s language settings.",checking:"Checking voices…"}[Speech.status()]||"")),
       h("div",{class:"card",id:"ai-model"},h("h3",{},"🤖 AI model"),h("p",{},"Now using: ",h("b",{},LLM.providerLabel())),
         LLM.builtIn()?h("p",{class:"muted"},"On claude.ai, Claude works without a key. ",LLM.mode()==="claude"?null:h("button",{class:"small",onclick:()=>{LLM.useBuiltIn();render();}},"Use Claude on claude.ai")):null,
         LLM.form(()=>render(),false)),
