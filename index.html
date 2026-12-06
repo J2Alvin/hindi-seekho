@@ -1106,8 +1106,12 @@ const LLM=(()=>{
   };
   async function http(url,opt,signal){
     let r;
-    try{r=await fetch(url,{...opt,signal});}
-    catch(e){if(e&&e.name==="AbortError")throw e;throw fail("network","Couldn’t reach "+P[cfg.provider].short+". Check your connection. (If this page is open inside claude.ai, outside AI services are blocked there; use the hosted copy.)");}
+    const tc=new AbortController();let timedOut=false;
+    const tm=setTimeout(()=>{timedOut=true;tc.abort();},25000);
+    if(signal)signal.addEventListener("abort",()=>tc.abort());
+    try{r=await fetch(url,{...opt,signal:tc.signal});clearTimeout(tm);}
+    catch(e){clearTimeout(tm);if(timedOut)throw fail("network","No answer from "+P[cfg.provider].short+" after 25 seconds. The model may be overloaded; try another model in Settings → AI model.");
+      if(e&&e.name==="AbortError")throw e;throw fail("network","Couldn’t reach "+P[cfg.provider].short+". Check your connection. (If this page is open inside claude.ai, outside AI services are blocked there; use the hosted copy.)");}
     let body=null;try{body=await r.json();}catch(e){}
     if(!r.ok){
       const m=(body&&(body.error&&(body.error.message||body.error.type)||body.message))||("HTTP "+r.status);
@@ -1177,8 +1181,8 @@ const LLM=(()=>{
         try{
           let list=[];try{list=await listModels(draft.provider,draft.key);}catch(e){if(e.code==="bad_key")throw e;}
           if(list.length){dl.replaceChildren(...list.map(n=>h("option",{value:n})));
-            if(!draft.fast){draft.fast=pick(list,pr.fast,list.includes(DEF[draft.provider][0])?DEF[draft.provider][0]:list[0]);fast.value=draft.fast;}
-            if(!draft.smart){draft.smart=pick(list,pr.smart,draft.fast);smart.value=draft.smart;}}
+            if(!draft.fast){draft.fast=list.includes(DEF[draft.provider][0])?DEF[draft.provider][0]:pick(list,pr.fast,list[0]);fast.value=draft.fast;}
+            if(!draft.smart){draft.smart=list.includes(DEF[draft.provider][1])?DEF[draft.provider][1]:pick(list,pr.smart,draft.fast);smart.value=draft.smart;}}
           cfg={...draft};
           const r=await viaKey('Reply with ONLY this JSON: {"ok":"हाँ"}',"quick");
           if(!r||!r.ok)throw fail("api","Unexpected reply from the model.");
