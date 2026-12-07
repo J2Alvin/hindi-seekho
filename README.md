@@ -51,6 +51,8 @@ Conversations are powered by an AI model:
 
 **Gemini fallback chain.** With Gemini, replies come from **Gemini 3.5 Flash-Lite**. If it's busy (rate limit or overload), too slow (no answer within 12 seconds) or not offered for your key, **Gemini 3.1 Flash-Lite** answers instead, and then **Gemma 4 31B**. A busy model is skipped for a minute so later replies don't wait on it, and a short notice tells you when a fallback answered. The key check shows which models in the chain your key can use.
 
+**Character voices (Gemini TTS).** With a Gemini key, every character speaks in their own voice through **Gemini 3.8 Flash-Lite TTS** (`gemini-3.8-flash-lite-tts`): Raju, Sharma Aunty, Kabir, Dadi and the rest each have a prebuilt Gemini voice and a delivery style, set in `CHARACTER_VOICES` in `index.html`. The **Slower** buttons ask Gemini to speak very slowly and clearly. Each line is generated once and replayed from memory, and every new line uses your key's quota. If Gemini voice fails or hits its quota, the device's Hindi voice reads the line instead. Switch it off in Settings → Voice and text.
+
 For faster replies, leave **Smarter partner** (Settings → Voice and text) switched off.
 
 **Key check.** "Test only" and "Save and connect" check a key in two steps, each with a time limit: (1) the provider accepts the key, (2) a model sends a test reply. If a step fails, you see an error code, the reason and what to do:
