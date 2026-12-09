@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="112" fill="#E84A27"/>
+  <g transform="translate(-40 0)">
   <!-- steam -->
   <g fill="none" stroke="#FFFDF8" stroke-width="16" stroke-linecap="round">
     <path d="M206 176c-14-18 14-30 0-50"/>
@@ -19,4 +20,6 @@
   </g>
   <!-- rim -->
   <path d="M164 212h196" stroke="#1E1B18" stroke-width="14" stroke-linecap="round"/>
+  </g>
+  <path fill="#FFFDF8" transform="translate(336.6 207.0) scale(0.15 -0.15)" d="M238 380Q238 351 265 337Q286 340 309 340Q415 340 473.5 289.0Q532 238 542 154H392Q386 179 363.0 197.5Q340 216 305 216Q265 216 239.0 189.0Q213 162 213 117Q213 71 238.5 44.0Q264 17 305 17Q338 17 361.5 34.5Q385 52 392 77H542Q534 -9 469.5 -60.5Q405 -112 305 -112Q230 -112 174.5 -83.5Q119 -55 89.0 -2.5Q59 50 59 120Q59 178 82.5 223.0Q106 268 149 296Q82 337 82 411Q82 470 125.5 504.5Q169 539 244 539H324V609H-17V740H602V609H474V428H300Q273 428 255.5 416.5Q238 405 238 380Z"/>
 </svg>
