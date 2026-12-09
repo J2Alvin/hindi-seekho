@@ -663,8 +663,120 @@ input[type=range],label.check input{accent-color:var(--color-primary)}
 /* ---------- mascot speech bubble ---------- */
 .m-bub{background:var(--bg-surface);color:var(--color-ink);border:var(--bw) solid var(--edge);box-shadow:var(--stamp-sm);font-family:var(--f-body);font-weight:700}
 .m-body svg{filter:drop-shadow(0 3px 0 rgba(30,27,24,.35))}
+
+/* =====================================================================
+   CLEAN CHAI-SHOP LAYOUT — same inks and type, less noise, more air.
+   Hairline ink borders and soft lift on surfaces; the chunky matchbox
+   stamp is kept for the actions that matter (primary, mic, audio, map).
+   Bottom menu is a flat tab bar that slides away inside a lesson.
+   ===================================================================== */
+html:root{--hair:color-mix(in srgb,var(--edge) 22%,transparent);--hair2:color-mix(in srgb,var(--edge) 40%,transparent);
+  --lift:0 1px 2px rgba(30,27,24,.05),0 10px 24px -16px rgba(30,27,24,.32);--stamp:0 3px 0 var(--edge-shadow);--stamp-sm:0 2px 0 var(--edge-shadow);--bw:2px;--navh:64px}
+html:root[data-mode=dark]{--lift:0 1px 2px rgba(0,0,0,.4),0 12px 26px -16px rgba(0,0,0,.7)}
+@media (prefers-color-scheme:dark){html:root:not([data-mode=light]){--lift:0 1px 2px rgba(0,0,0,.4),0 12px 26px -16px rgba(0,0,0,.7)}}
+
+/* breathing room */
+main{padding:22px 18px calc(var(--navh) + 40px + env(safe-area-inset-bottom))}
+.card{margin:16px 0;padding:18px}
+.row{gap:10px}
+h1{margin:.2em 0 .7em}
+.stitle{margin:30px 0 14px}
+body{line-height:1.55}
+
+/* header: one quiet line instead of a thick rule */
+header{border-bottom:1.5px solid var(--hair2);padding:10px 16px;min-height:60px}
+.logo{border-width:1.5px;box-shadow:none}
+.toggles{border:1.5px solid var(--hair2);padding:2px}
+.toggles button{min-height:32px}
+#hud .chip{border:1.5px solid var(--hair2);box-shadow:none;padding:4px 10px}
+
+/* surfaces: hairline + soft lift, no hard stamp */
+.card,.chapter,.tile,.modal-card,.tpanel,.composer,.side,.badge.got,.bubble.them,.letter,.hint{border:1.5px solid var(--hair2);box-shadow:var(--lift);border-radius:18px}
+.tile:hover{box-shadow:var(--lift)}
+.chapter{padding:18px 16px 22px}
+.badge{border:1.5px dashed var(--hair2)}
+.cemoji,.bigav,.bwrap .av,.ti,.si{border:1.5px solid var(--hair2)}
+.intro .story,.tips,.explain{border:1.5px solid var(--hair2)}
+.note{border:1.5px solid var(--hair2);box-shadow:none}
+.fb{border:1.5px solid var(--hair2);box-shadow:none}
+.tag{border-width:1.5px}
+table{border:1.5px solid var(--hair2)}
+.m-bub{border:1.5px solid var(--hair2);box-shadow:var(--lift)}
+
+/* buttons: secondary ones go light; primary / mic / audio keep the stamp */
+button,.btn{border:1.5px solid var(--hair2);box-shadow:0 2px 0 var(--hair2)}
+button:hover{border-color:var(--hair2)}
+button.small,button.small:hover{border-radius:12px;box-shadow:0 2px 0 var(--hair2)}
+button:not(:disabled,.node,.flash):active,.btn:active{transform:translateY(2px);box-shadow:none}
+button.primary,button.primary:hover{border:2px solid var(--edge);box-shadow:var(--stamp)}
+button[aria-pressed=true]:not(.node){border-color:var(--edge)}
+button:has(.ic path[d^="M4 9v6h4"]),button:has(.ic path[d="M12 7v5l3 2"]),button.mic{border:2px solid var(--edge);box-shadow:var(--stamp-sm)}
+button:disabled:not(.right,.wrong,.node),button:disabled:not(.right,.wrong,.node):hover{border:1.5px solid var(--hair2)}
+input[type=text],input[type=password],textarea,select{border:1.5px solid var(--hair2);box-shadow:none}
+input[type=text]:focus,input[type=password]:focus,textarea:focus,select:focus{border-color:var(--color-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent-gold) 55%,transparent)}
+.bar,.xpbar,.xpbar.wide{border:1.5px solid var(--hair2);height:12px}
+.bar i,.xpbar i{border-right:0}
+
+/* story map: lighter rings, same tactile press */
+.node .bub{border:2.5px solid var(--edge);box-shadow:0 4px 0 var(--edge-shadow)}
+.node .nt{background:transparent;margin-top:4px}
+.nodes::before{border-left:3px dotted var(--hair2)}
+
+/* the Tutor button sits neatly above the bottom menu */
+.fab{min-height:42px;padding:0 15px 0 12px;font-size:.95rem;border:2px solid var(--edge);box-shadow:var(--stamp-sm);bottom:calc(var(--navh) + 16px + env(safe-area-inset-bottom))}
+
+/* chat: calmer bubbles, readable Hindi, slim top bar */
+.chatbar{margin-bottom:6px}
+.chatbar button.small{min-height:36px;padding:4px 12px;background:transparent;box-shadow:none;border-color:var(--hair2)}
+.log{gap:18px;margin:18px 0 22px}
+.bwrap .av{width:34px;height:34px;font-size:1.25rem}
+.bubble{padding:14px 16px;max-width:min(560px,84%)}
+.bubble.them{border-top-left-radius:6px}
+.bubble.me{border:0;box-shadow:var(--lift);border-bottom-right-radius:6px}
+.bubble .who{font-size:.78rem;letter-spacing:.02em;margin-bottom:4px}
+.bubble .dev{font-size:1.14rem;font-weight:500;line-height:1.7;padding-block:2px}
+.bubble .rom{font-size:.9rem;line-height:1.55;margin-top:4px}
+.bubble .en{font-size:.92rem;color:var(--color-ink-muted)}
+.bubble.me .en{color:var(--on-color);opacity:.85}
+.bubble .tools{margin-top:12px;gap:8px;padding-top:10px;border-top:1px dashed var(--hair)}
+.bubble .tools button,.bubble .tools button:hover{min-height:32px;padding:2px 12px;font-size:.85rem;box-shadow:none}
+.bubble .tools button:has(.ic path[d^="M4 9v6h4"]){box-shadow:none;border-width:1.5px}
+.hud{border-radius:16px;margin-top:4px}
+.composer{padding:12px;border-radius:20px;box-shadow:0 -2px 0 var(--hair),0 14px 30px -14px rgba(30,27,24,.45)}
+.composer .row{gap:8px;margin-top:10px}
+.hints{gap:8px}
+.status:empty{display:none}
+.dock .composer textarea,.composer textarea{min-height:52px;padding:10px 14px}
+@media (max-width:520px){.dock .composer textarea{min-height:48px;font-size:1rem}}
+.hint{box-shadow:none;background:var(--bg-canvas)}
+
+/* ---------- bottom menu: flat tab bar, hides inside a lesson ---------- */
+@media (max-width:1099px){
+  nav{display:flex;top:auto;left:0;right:0;bottom:0;transform:none;width:100%;max-width:none;margin:0;
+    padding:6px max(10px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom));gap:4px;
+    border:0;border-top:1.5px solid var(--hair2);border-radius:0;background:var(--bg-surface);
+    box-shadow:0 -8px 24px -18px rgba(30,27,24,.45);
+    transition:transform .3s var(--ease),visibility 0s linear 0s}
+  nav a,nav a:hover{position:relative;flex:1;flex-direction:column;justify-content:center;gap:3px;min-height:52px;padding:4px 0;
+    border:0;border-radius:14px;background:transparent;font-size:11.5px;letter-spacing:.01em}
+  nav a .ic{width:22px;height:22px}
+  nav a[aria-current=page]{background:transparent;color:var(--color-primary);border:0}
+  nav a[aria-current=page]::before{content:"";position:absolute;top:-7px;left:50%;width:32px;height:3px;border-radius:0 0 4px 4px;background:var(--color-primary);transform:translateX(-50%)}
+  nav a[aria-current=page] .ic svg{stroke-width:2.6}
+  body.chatting:not(.navopen) nav{display:flex;transform:translateY(105%);visibility:hidden;pointer-events:none;
+    transition:transform .3s var(--ease),visibility 0s linear .3s}
+  body.chatting .navtog{display:inline-flex}
+  .dock{bottom:calc(var(--navh) + 12px + env(safe-area-inset-bottom))}
+  body.chatting:not(.navopen) .dock{bottom:calc(10px + env(safe-area-inset-bottom))}
+  #toast{bottom:calc(var(--navh) + 16px + env(safe-area-inset-bottom))}
+}
+@media (min-width:1100px){.fab{bottom:20px}
+  nav{border:1.5px solid var(--hair2);box-shadow:var(--lift);transition:opacity .25s,visibility 0s linear 0s}
+  nav a,nav a:hover{border:0}
+  nav a[aria-current=page]{background:var(--bg-recessed);color:var(--color-primary);border:0}
+  body.chatting:not(.navopen) nav{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s,visibility 0s linear .25s}
+  body.chatting .navtog{display:inline-flex}}
 </style>
-</head>
 <body>
 <header><span class="brand"><span class="logo" aria-hidden="true">🐶</span><span>Hindi Seekho <b>Lite</b> <small lang="hi">बोलो, खेलो, सीखो</small></span></span><span class="toggles" role="group" aria-label="Show or hide"><button id="t-dev" aria-label="Show Hindi script" lang="hi">अ</button><button id="t-rom" aria-label="Show romanization">abc</button><button id="t-en" aria-label="Show English">EN</button></span><span id="hud"></span></header>
 <nav aria-label="Main"></nav>
@@ -2809,7 +2921,7 @@ const Play=(()=>{
     statusEl=h("p",{class:"muted status","aria-live":"polite"});hintEl=h("div",{class:"hints"});
     setTimeout(()=>{paint(true);paintHints();},0);
     clearTimeout(idleT);idleT=setTimeout(()=>{if(S&&!S.busy&&!box.value&&document.body.contains(box))(()=>{const l=Royal.idleLine();Royal.say(l[0]+"  ("+l[1]+")",4000);Royal.anim("wave",1200);})();},25000);
-    return [h("div",{class:"row",style:"justify-content:space-between"},h("button",{class:"small",onclick:()=>{S.draft=box.value;UI.go(S.kind==="free"||S.kind==="place"?"talk":"story");}},"← "+(S.kind==="free"||S.kind==="place"?"Talk":"Map")),
+    return [h("div",{class:"row chatbar",style:"justify-content:space-between"},h("button",{class:"small",onclick:()=>{S.draft=box.value;UI.go(S.kind==="free"||S.kind==="place"?"talk":"story");}},"← "+(S.kind==="free"||S.kind==="place"?"Talk":"Map")),
         h("button",{class:"small navtog","aria-label":"Show menu",title:"Show menu",onclick:e=>{const on=document.body.classList.toggle("navopen");e.currentTarget.setAttribute("aria-expanded",String(on));}},"☰"),
         S.kind==="place"?null:h("button",{class:"small",onclick:finish},"🏁 Finish")),
       hudEl,logEl,
