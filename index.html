@@ -4,6 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hindi Seekho Lite</title>
+<!-- app install (PWA): manifest, icons, splash -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-48.png" sizes="48x48" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#E84A27">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hindi Seekho">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>#boot{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#F6EFE2;transition:opacity .35s ease,visibility .35s}#boot img{width:112px;height:112px;animation:bootbob 1.4s ease-in-out infinite}#boot.gone{opacity:0;visibility:hidden}@keyframes bootbob{50%{transform:translateY(-6px)}}@media (prefers-reduced-motion:reduce){#boot img{animation:none}}html[data-mode=dark] #boot{background:#1C1916}@media (prefers-color-scheme:dark){html:not([data-mode=light]) #boot{background:#1C1916}}</style>
+<script>
+addEventListener("load",()=>{const b=document.getElementById("boot");if(b){b.classList.add("gone");setTimeout(()=>b.remove(),400);}});
+setTimeout(()=>{const b=document.getElementById("boot");if(b)b.classList.add("gone");},4000);
+if("serviceWorker" in navigator&&location.protocol!=="file:")addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee+Shade&amp;family=DM+Sans:opsz,wght@9..40,500;9..40,700&amp;family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&amp;family=Poppins:wght@500;600;700&amp;display=swap">
 <style>
@@ -666,6 +682,7 @@ input[type=range],label.check input{accent-color:var(--color-primary)}
 </style>
 </head>
 <body>
+<div id="boot" aria-hidden="true"><img src="icons/icon.svg" alt=""></div>
 <header><span class="brand"><span class="logo" aria-hidden="true">🐶</span><span>Hindi Seekho <b>Lite</b> <small lang="hi">बोलो, खेलो, सीखो</small></span></span><span class="toggles" role="group" aria-label="Show or hide"><button id="t-dev" aria-label="Show Hindi script" lang="hi">अ</button><button id="t-rom" aria-label="Show romanization">abc</button><button id="t-en" aria-label="Show English">EN</button></span><span id="hud"></span></header>
 <nav aria-label="Main"></nav>
 <main id="main"><p>Loading…</p></main>
@@ -1372,7 +1389,13 @@ const LLM=(()=>{
 const Mic=(()=>{
   let dict=null, rec=null, finalText="", partial="", handlers=null, on=false, blocked="";
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  const emit=()=>handlers&&handlers.text((finalText+partial).trim());
+  /* Join two pieces of a transcript without repeating words. Android Chrome sends each new result
+     with everything said so far ("ABC", then "ABC" or "ABC DEF"), so a piece that already contains
+     the text so far replaces it, and a piece the text already ends with is dropped. */
+  const merge=(a,b)=>{a=(a||"").trim();b=(b||"").trim();if(!a)return b;if(!b)return a;
+    const k=x=>x.toLowerCase().replace(/\s+/g," ");const A=k(a),B=k(b);
+    if(B.startsWith(A))return b;if(A.endsWith(B)||A.startsWith(B))return a;return a+" "+b;};
+  const emit=()=>handlers&&handlers.text(merge(finalText,partial));
   const ended=reason=>{if(!on)return;on=false;partial="";const h=handlers;handlers=null;h&&h.end(finalText.trim(),reason);};
   const WHY={retry:"Voice input isn’t available in this window. It works when the page is open in a Chrome or Edge tab, or in the Claude desktop app’s main window.","not-allowed":"Microphone permission was refused. Allow it in the browser’s site settings.","no-speech":"I didn’t hear anything. Try again, a little closer to the mic.",network:"Speech recognition needs an internet connection.",not_granted:"Microphone permission was refused. Allow it in the page’s permissions menu or the browser’s site settings.",unavailable:"Hindi dictation isn’t available for this page or account.",dismissed:"The permission question was closed. Tap the mic to try again.",rate_limited:"The microphone is busy. Try again shortly.",upstream_error:"The microphone or speech service failed. Try again.","network":"The browser’s speech service couldn’t be reached.","not-allowed":"Microphone permission was refused in the browser."};
   const M={
@@ -1383,7 +1406,7 @@ const Mic=(()=>{
           dict=await window.claude.use("dictation");
           if(dict){
             dict.onPartial(({text})=>{partial=text;emit();});
-            dict.onFinal(({text})=>{finalText+=text;partial="";emit();});
+            dict.onFinal(({text})=>{finalText=merge(finalText,text);partial="";emit();});
             dict.onState(({state,reason})=>{if(state==="idle")ended(reason);});
           }
         }
@@ -1407,7 +1430,7 @@ const Mic=(()=>{
         try{
           rec=new SR();rec.lang="hi-IN";rec.continuous=true;rec.interimResults=true;
           let err="";
-          rec.onresult=e=>{let f="",p="";for(const r of e.results){if(r.isFinal)f+=r[0].transcript;else p+=r[0].transcript;}finalText=f;partial=p;emit();};
+          rec.onresult=e=>{let f="",p="";for(const r of e.results){if(r.isFinal)f=merge(f,r[0].transcript);else p=merge(p,r[0].transcript);}finalText=f;partial=p;emit();};
           rec.onerror=e=>{err=e.error;if(err==="not-allowed"&&!dict&&window.claude)err="retry";};
           rec.onend=()=>{if(!finalText&&partial)finalText=partial;ended(err||"stopped");};
           rec.start();return true;
