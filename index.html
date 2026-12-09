@@ -726,8 +726,14 @@ input[type=text]:focus,input[type=password]:focus,textarea:focus,select:focus{bo
 .fab{min-height:42px;padding:0 15px 0 12px;font-size:.95rem;border:2px solid var(--edge);box-shadow:var(--stamp-sm);bottom:calc(var(--navh) + 16px + env(safe-area-inset-bottom))}
 
 /* chat: calmer bubbles, readable Hindi, slim top bar */
-.chatbar{margin-bottom:6px}
-.chatbar button.small{min-height:36px;padding:4px 12px;background:transparent;box-shadow:none;border-color:var(--hair2)}
+button.hud-back,button.hud-back:hover{flex:none;width:34px;min-width:34px;min-height:34px;padding:0;margin-left:-6px;border:0;box-shadow:none;background:transparent;font-size:1.35rem;font-weight:800;color:var(--color-ink);border-radius:50%}
+button.hud-back:not(:disabled):active{transform:none;background:var(--bg-recessed)}
+.hud-top{gap:8px}
+.obj{border:1.5px solid var(--hair2)}
+.obj.done{border-color:transparent}
+button.hud-tog,button.hud-tog:hover{box-shadow:none}
+.hud-end{margin-top:12px;display:flex;justify-content:flex-end}
+.hud-end button,.hud-end button:hover{font-size:.85rem;min-height:34px;background:transparent;box-shadow:none}
 .log{gap:18px;margin:18px 0 22px}
 .bwrap .av{width:34px;height:34px;font-size:1.25rem}
 .bubble{padding:14px 16px;max-width:min(560px,84%)}
@@ -765,7 +771,6 @@ input[type=text]:focus,input[type=password]:focus,textarea:focus,select:focus{bo
   nav a[aria-current=page] .ic svg{stroke-width:2.6}
   body.chatting:not(.navopen) nav{display:flex;transform:translateY(105%);visibility:hidden;pointer-events:none;
     transition:transform .3s var(--ease),visibility 0s linear .3s}
-  body.chatting .navtog{display:inline-flex}
   .dock{bottom:calc(var(--navh) + 12px + env(safe-area-inset-bottom))}
   body.chatting:not(.navopen) .dock{bottom:calc(10px + env(safe-area-inset-bottom))}
   #toast{bottom:calc(var(--navh) + 16px + env(safe-area-inset-bottom))}
@@ -775,8 +780,9 @@ input[type=text]:focus,input[type=password]:focus,textarea:focus,select:focus{bo
   nav a,nav a:hover{border:0}
   nav a[aria-current=page]{background:var(--bg-recessed);color:var(--color-primary);border:0}
   body.chatting:not(.navopen) nav{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s,visibility 0s linear .25s}
-  body.chatting .navtog{display:inline-flex}}
+}
 </style>
+</head>
 <body>
 <header><span class="brand"><span class="logo" aria-hidden="true">🐶</span><span>Hindi Seekho <b>Lite</b> <small lang="hi">बोलो, खेलो, सीखो</small></span></span><span class="toggles" role="group" aria-label="Show or hide"><button id="t-dev" aria-label="Show Hindi script" lang="hi">अ</button><button id="t-rom" aria-label="Show romanization">abc</button><button id="t-en" aria-label="Show English">EN</button></span><span id="hud"></span></header>
 <nav aria-label="Main"></nav>
@@ -2849,7 +2855,7 @@ const Play=(()=>{
     const tog=h("button",{class:"small hud-tog","aria-expanded":String(open),"aria-label":open?"Hide goals":"Show goals",title:open?"Hide goals":"Show goals",onclick:toggleHud},open?"▴":"▾");
     const summary=(nObj?"🎯 "+nDone+"/"+nObj+" goals · ":"")+"💬 "+s.sent+"/"+min;
     hudEl.replaceChildren(...[
-      h("div",{class:"hud-top"},h("span",{class:"bigav"},s.sc.av),
+      h("div",{class:"hud-top"},h("button",{class:"small hud-back","aria-label":s.kind==="free"||s.kind==="place"?"Back to Talk":"Back to map",title:s.kind==="free"||s.kind==="place"?"Back to Talk":"Back to map",onclick:()=>{if(box)s.draft=box.value;UI.go(s.kind==="free"||s.kind==="place"?"talk":"story");}},"←"),h("span",{class:"bigav"},s.sc.av),
         h("div",{class:"hud-who",onclick:toggleHud},h("b",{},s.sc.who),open?h("div",{class:"muted"},s.sc.title+" · "+Content.levels[s.level][0]):h("div",{class:"muted hud-sum"},summary)),
         s.kind==="place"?null:open?h("div",{class:"meters"},h("span",{class:"vibe",title:"Conversation vibe: keep it flowing!"},face,h("span",{class:"vbar"},[0,1,2,3,4].map(i=>h("i",{class:i<seg?"on":""})))),
           s.combo>=2?h("span",{class:"combo"},"🔥 "+s.combo+"×"):null,h("span",{class:"msgs",title:"Your messages so far / needed to clear the scene"},"💬 "+s.sent+"/"+min))
@@ -2857,6 +2863,7 @@ const Play=(()=>{
         tog),
       open?(nObj?h("div",{class:"objs"},s.sc.obj.slice(0,nObj).map((o,i)=>h("span",{class:"obj"+(s.done.has(i)?" done":""),"data-i":i},(s.done.has(i)?"✅ ":"⬜ ")+o)),nObj<s.sc.obj.length?h("span",{class:"obj locked",title:"Finish these to unlock bonus goals"},"🎁 +"+(s.sc.obj.length-nObj)+" bonus"):null):h("p",{class:"muted"},s.sc.mission)):null,
       (open&&!s.missionDone&&nObj===s.sc.obj.length&&nDone===nObj)?h("div",{class:"mission wait"},"All objectives done! Keep the conversation going: "+Math.max(0,min-s.sent)+" more message(s) to clear the scene."):null,
+      (open&&!s.missionDone&&s.kind!=="place")?h("div",{class:"hud-end"},h("button",{class:"small",onclick:finish},"🏁 End scene now")):null,
       s.missionDone?h("div",{class:"mission"},"🎯 Mission complete! Keep chatting for a better vibe, or ",h("button",{class:"small primary",onclick:finish},"Finish scene")):null].filter(Boolean));
   }
   function paint(scroll){
@@ -2921,9 +2928,7 @@ const Play=(()=>{
     statusEl=h("p",{class:"muted status","aria-live":"polite"});hintEl=h("div",{class:"hints"});
     setTimeout(()=>{paint(true);paintHints();},0);
     clearTimeout(idleT);idleT=setTimeout(()=>{if(S&&!S.busy&&!box.value&&document.body.contains(box))(()=>{const l=Royal.idleLine();Royal.say(l[0]+"  ("+l[1]+")",4000);Royal.anim("wave",1200);})();},25000);
-    return [h("div",{class:"row chatbar",style:"justify-content:space-between"},h("button",{class:"small",onclick:()=>{S.draft=box.value;UI.go(S.kind==="free"||S.kind==="place"?"talk":"story");}},"← "+(S.kind==="free"||S.kind==="place"?"Talk":"Map")),
-        h("button",{class:"small navtog","aria-label":"Show menu",title:"Show menu",onclick:e=>{const on=document.body.classList.toggle("navopen");e.currentTarget.setAttribute("aria-expanded",String(on));}},"☰"),
-        S.kind==="place"?null:h("button",{class:"small",onclick:finish},"🏁 Finish")),
+    return [
       hudEl,logEl,
       h("div",{class:"dock"},h("div",{class:"card composer"},hintEl,box,
         h("div",{class:"row"},micBtn,h("button",{class:"primary",onclick:send},"Send"),
