@@ -6,7 +6,7 @@ Learn spoken Hindi by talking your way through a story. Hindi Seekho is a single
 
 ## The story: *Bulbul ka Raaz*
 
-You've just moved to Delhi for a job at Jugaad Labs. A golden Indian street dog called **Royal** decides to adopt you and follows you everywhere. Across 8 chapters you talk with auto drivers, landladies, colleagues, shopkeepers, wedding aunties and more, and you slowly uncover a mystery: who is **Bulbul**, and why do notes keep appearing under your door?
+You've just moved to Delhi for a job at Jugaad Labs. A green Indian parrot called **Mittu** decides to adopt you and follows you everywhere. Across 8 chapters you talk with auto drivers, landladies, colleagues, shopkeepers, wedding aunties and more, and you slowly uncover a mystery: who is **Bulbul**, and why do notes keep appearing under your door?
 
 | # | Chapter |
 |---|---|
@@ -25,11 +25,11 @@ The chapters get harder as you go, from beginner (A1) to advanced (C2). Each sce
 
 - **Story mode:** chapters of conversation scenes with missions, objectives and an AI character who stays in role.
 - **Talk mode:** stand-alone conversation challenges such as debates, a pressure interview, bargaining, a landlord standoff and a nosy relative.
-- **Royal's check:** a two-minute placement test that picks your starting chapter. You can also start from the beginning or jump to any chapter.
+- **Mittu's check:** a two-minute placement test that picks your starting chapter. You can also start from the beginning or jump to any chapter.
 - **Speak or type:** use your microphone, and hear replies read aloud with adjustable speech speed.
 - **Script toggles:** switch between Devanagari (अ), romanization (abc) and English translations (EN).
 - **Gendered forms:** characters address you as he/him or she/her, and the Hindi grammar matches.
-- **High fives:** Royal high-fives you (with a bark and confetti) when you complete a scene.
+- **High fives:** Mittu high-fives you with a wing (with a squawk and confetti) when you complete a scene.
 - **Trophies** for streaks, combos, chat milestones and solving the mystery.
 - **Free roam** setting to unlock every chapter and scene.
 - **Light and dark** themes.
@@ -76,6 +76,11 @@ For faster replies, leave **Smarter partner** (Settings → Voice and text) swit
 Progress is saved in your browser's local storage. Use **Settings → Progress → Back up / Restore** to move it to another device.
 
 > **Upgrading from 1.x:** version 2.0 saves progress and API keys under new names, so earlier progress and keys don't carry over. Enter your API key again in Settings.
+
+## Credits
+
+- **Mittu's calls** (`sounds/mittu-*.mp3`) are short clips cut from [Halsbandsittich.ogg](https://commons.wikimedia.org/wiki/File:Halsbandsittich.ogg), a recording of rose-ringed parakeets in Cologne, released into the public domain under **CC0** on Wikimedia Commons. Mittu plays these instead of text-to-speech when he pops up or talks.
+- Icons are simple line icons inline in `index.html`, drawn for this app in the style of [Lucide](https://lucide.dev) (ISC licence); the flame follows Lucide's.
 
 ## Running locally
 
