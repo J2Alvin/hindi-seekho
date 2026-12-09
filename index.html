@@ -2736,10 +2736,13 @@ const Play=(()=>{
       h("button",{class:"primary",onclick:Modal.close},"Let’s go"))]);
   }
   const FREE_OBJ=["Ask at least 2 questions back","Share an opinion","Tell a short story from your life","React to something they said with feeling","Bring up a new related topic"];
+  function leaveLesson(){if(box&&S)S.draft=box.value;UI.go("story");}
   function begin(kind,sc,ch,level,extra={}){
     ctl.abort();ctl=new AbortController();Mic.stop();
     S=Object.assign({kind,sc,ch,level,deep:G.g().deep,turns:[],done:new Set(),vibes:[],oks:[],combo:0,busy:false,draft:"",hints:null,ended:false,sent:0},extra);
     if(sc.open)S.turns.push({me:false,text:G.gen(sc.open),en:sc.openEn});
+    /* phone/browser Back leaves the lesson: park the screen we came from under a lesson entry */
+    try{if(!(history.state&&history.state.lesson)){history.replaceState(null,"","#story");history.pushState({lesson:1},"","#talk");}}catch(e){}
     UI.go("talk");
     if(!sc.open)ask(null);else if(G.g().autoRead)setTimeout(()=>alive(S)&&say(S.turns[0].text),400);
   }
@@ -2855,7 +2858,7 @@ const Play=(()=>{
     const tog=h("button",{class:"small hud-tog","aria-expanded":String(open),"aria-label":open?"Hide goals":"Show goals",title:open?"Hide goals":"Show goals",onclick:toggleHud},open?"▴":"▾");
     const summary=(nObj?"🎯 "+nDone+"/"+nObj+" goals · ":"")+"💬 "+s.sent+"/"+min;
     hudEl.replaceChildren(...[
-      h("div",{class:"hud-top"},h("button",{class:"small hud-back","aria-label":s.kind==="free"||s.kind==="place"?"Back to Talk":"Back to map",title:s.kind==="free"||s.kind==="place"?"Back to Talk":"Back to map",onclick:()=>{if(box)s.draft=box.value;UI.go(s.kind==="free"||s.kind==="place"?"talk":"story");}},"←"),h("span",{class:"bigav"},s.sc.av),
+      h("div",{class:"hud-top"},h("button",{class:"small hud-back","aria-label":"Back to map",title:"Back to map",onclick:()=>{if(box)s.draft=box.value;if(history.state&&history.state.lesson)history.back();else leaveLesson();}},"←"),h("span",{class:"bigav"},s.sc.av),
         h("div",{class:"hud-who",onclick:toggleHud},h("b",{},s.sc.who),open?h("div",{class:"muted"},s.sc.title+" · "+Content.levels[s.level][0]):h("div",{class:"muted hud-sum"},summary)),
         s.kind==="place"?null:open?h("div",{class:"meters"},h("span",{class:"vibe",title:"Conversation vibe: keep it flowing!"},face,h("span",{class:"vbar"},[0,1,2,3,4].map(i=>h("i",{class:i<seg?"on":""})))),
           s.combo>=2?h("span",{class:"combo"},"🔥 "+s.combo+"×"):null,h("span",{class:"msgs",title:"Your messages so far / needed to clear the scene"},"💬 "+s.sent+"/"+min))
